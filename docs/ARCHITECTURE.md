@@ -1,0 +1,46 @@
+# Arquitetura técnica proposta
+
+## Visão
+Monólito modular Python, com workers locais desacoplados para captura, análise e edição; FastAPI serve painel HTML/CSS/JS e API local. SQLite guarda metadados; mídia em arquivos. Sem servidor externo obrigatório.
+
+```mermaid
+flowchart TD
+ T[Twitch Helix e EventSub] --> S[Supervisor de sessão]
+ L[Live acessível] --> C[Streamlink e FFmpeg]
+ S --> C
+ C --> B[Buffer segmentado]
+ C --> D[Detectores de jogo e áudio]
+ T --> H[Chat opcional]
+ D --> E[Score e agrupamento]
+ H --> E
+ E --> M[Gerenciador de cortes]
+ B --> M
+ M --> A[Clip oficial opcional]
+ A --> J[Fila de edição]
+ M --> J
+ J --> F[FFmpeg e Faster-Whisper]
+ F --> R[Biblioteca local]
+ R --> U[Painel de revisão]
+ U --> X[Exportação]
+```
+
+## Estrutura planejada
+src/volleycuts/{core,twitch,capture,detection,scoring,clips,editing,transcription,storage,web,games/just_volleyball}; tests/{unit,integration,fixtures}; docs; scripts; assets; .github/workflows. pyproject.toml e .env.example (somente exemplos não secretos) serão criados na missão autorizada.
+
+## Contratos
+- SessionSupervisor: canal resolvido por ID, sessão por stream_id, estados desativado/aguardando/conectando/monitorando/reconectando/finalizando/erro. Processamento de fila é estado independente.
+- MediaSource: fornece segmentos com PTS, intervalo monotônico, qualidade e indicador de lacuna; Streamlink é adaptador de recepção, não API oficial Twitch. Não contornar controles de acesso.
+- GameDetector: recebe frames amostrados e contexto; emite evento (tipo, timestamp, confiança, detector_version, evidência).
+- ScoreEngine: combina sinais independentes por janela e emite candidato com justificativa e score.
+- ClipManager: reserva segmentos pré/pós-evento, gera original local, opcionalmente solicita clip Twitch; persiste identificadores e estado; não promete mesma janela se API for imprecisa.
+- Editor: jobs persistidos, renderização temporária e rename atômico; originais imutáveis, derivados versionados.
+- Storage: SQLite com migrações, transações, IDs estáveis; tabela de sessões, eventos, candidatos, clipes, jobs e configurações não secretas.
+
+## Relógios e falhas
+PTS do vídeo é a referência do recorte local; UTC para auditoria; relógio monotônico para duração. Mapear offsets do VOD apenas quando comprovadamente alinhados; medir atraso HLS, sinalizar descontinuidades e evitar cortes que atravessem lacunas. Não usar hora de detecção como offset VOD. EventSub duplicado deve ser deduplicado. Jobs possuem estados pending/running/succeeded/failed/canceled e recuperação após reinício. Solicitações externas de resultado incerto não devem ser repetidas cegamente.
+
+## Recursos e armazenamento
+Segmentos rotativos com limite em bytes e duração; pin enquanto um corte depende deles. Cache separado de originais e exportações; limpeza somente de arquivos gerenciados, sem seguir caminhos arbitrários. Ao atingir limite, suspender novas tarefas e informar usuário; nunca excluir cortes aprovados automaticamente. Captura com prioridade, análise amostrada, fila limitada e uma renderização inicialmente. Adiar transcrição/edição em sobrecarga.
+
+## Stack proposta
+Python, FastAPI, Streamlink, FFmpeg, OpenCV, Tesseract, SQLite, Pytest, GitHub Actions; Faster-Whisper para transcrição e ONNX Runtime apenas se modelo justificar. Avaliar compatibilidade e licenças na seleção de versões; não incorporar binários/modelos sem licença adequada. Sem inferência paga obrigatória.

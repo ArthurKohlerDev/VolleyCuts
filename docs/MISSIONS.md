@@ -1,0 +1,28 @@
+# Missões e critérios de aceite
+
+Todas estão **não iniciadas**. Antes de cada missão o mantenedor aprova o prompt específico e os critérios. Cada PR deve ter testes, roteiro manual, evidência e versão; não avançar sem homologação e merge.
+
+| ID | Escopo | Aceite mínimo |
+|---|---|---|
+| 01 | Estrutura Python, configuração, logging, testes, CI, documentação | Instalação limpa, smoke test local, suíte executável e CI; nenhum acesso Twitch real. |
+| 02 | OAuth e identidade | Login/logout, validação/refresh e falhas simuladas; segredos fora do Git; teste real autorizado. |
+| 03 | Canal e supervisor | Login/URL resolvido, live já ativa, início/fim, reconnect e duplicatas em mocks; validação manual. |
+| 04 | Adaptador de clips | Criar, consultar, baixar em mocks; tratar 401/403/429 e timeout; opt-in; teste real somente autorizado. |
+| 05 | Captura e buffer | Fonte de teste contínua, limite em bytes/tempo, pré/pós-evento, lacunas, limpeza segura, teste live consentido. |
+| 06 | Detector visual | OCR/ROI e eventos comprovados em fixtures autorizadas; registrar métricas e falhas, sem alegações sem evidência. |
+| 07 | Áudio/chat | Sinais com timestamps, chat opcional, silêncio e desconexão não bloqueiam pipeline. |
+| 08 | Score | Pesos configuráveis, confiança, deduplicação e agrupamento; testes determinísticos e avaliação inicial. |
+| 09 | Automação | Evento produz corte local reproduzível; clip oficial opcional; recuperação sem duplicar jobs; teste ponta a ponta. |
+| 10 | Editor | Exportar MP4 9:16 e 16:9 reproduzíveis, áudio sincronizado, gameplay legível, preservar original. |
+| 11 | Legendas | Transcrição local, timestamps, correção manual, fallback sem fala/modelo; medir custo no hardware alvo. |
+| 12 | Painel | Seis telas, configuração de canal, revisão e ações de biblioteca, estados e erros; loopback protegido. |
+| 13 | Personalização | Cores, logo, fontes e presets sem dependência de marca específica; prévia e persistência. |
+| 14 | Robustez | Limites, backpressure, reinício, perda de rede, disco cheio e tokens expirados; teste prolongado e métricas. |
+| 15 | Distribuição | Instalação Windows limpa e remoção documentada, dependências/licenças, configuração OAuth e preservação de dados. |
+| 16 | Homologação | Live consentida de >=4 h, conjunto anotado, metas de requisitos verificadas, relatório e documentação de uso. |
+
+## Missão 01 — preparação
+Quando expressamente autorizada: criar scaffold modular em src/volleycuts, pyproject, testes unitários/smoke, configuração local não secreta, logging redigido, CI Windows, README de desenvolvimento e changelog. Selecionar Python e versões suportadas após verificar compatibilidade das dependências futuras; não instalar modelos nem implementar OAuth, captura, IA ou editor. Demonstrar instalação em ambiente limpo, testes e validação de configuração. Reportar ausência de Windows real se testes ocorrerem em outro ambiente.
+
+## Definition of Done
+Escopo cumprido; nenhum segredo; testes reais registrados; documentação atualizada; PR revisável; homologação humana e integração em main confirmadas. Bloqueios não contam como aprovação. Correções NN.1 etc. devem preservar critérios originais.
