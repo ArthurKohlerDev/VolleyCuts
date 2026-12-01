@@ -36,11 +36,12 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
     @router.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def page():
         from volleycuts.web.monitor import MONITOR_UI
+        from volleycuts.web.clips_ui import CLIPS_UI
 
         return HTMLResponse(
-            PAGE.replace("</html>", MONITOR_UI),
+            PAGE.replace("</html>", MONITOR_UI.replace("</html>", CLIPS_UI)),
             headers={
-                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; img-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; img-src https:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
             },
         )
 
@@ -56,6 +57,13 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
     async def connect(body: ConnectInput):
         try:
             return {"authorization_url": await session.connect(body.client_id)}
+        except AuthError as exc:
+            return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @router.post("/api/v1/twitch/auth/clips")
+    async def authorize_clips():
+        try:
+            return {"authorization_url": await session.authorize_clips()}
         except AuthError as exc:
             return JSONResponse(status_code=400, content={"detail": str(exc)})
 

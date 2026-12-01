@@ -66,9 +66,9 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/version
 Test-Path .\data\volleycuts.sqlite3
 ```
 
-Os resultados esperados são `status: ok`, `version: 0.3.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
+Os resultados esperados são `status: ok`, `version: 0.4.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
 
-`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` fica reservado para migrações futuras. Nenhuma tabela de funcionalidades futuras é criada.
+`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações de monitoramento e clipes.
 
 ## Autenticação Twitch (0.2.0, em revisão)
 
@@ -98,6 +98,18 @@ Quando o EventSub não estiver disponível, o status mostra `DEGRADED` e o Helix
 Para futuros consumidores internos, `StreamMonitoringActivated` indica uma live confirmada disponível para observação, inclusive após reinício, retomada ou recuperação. O par `(broadcaster_id, stream_id)` identifica a live de forma estável, enquanto `activation_id` identifica cada ativação para deduplicação. Uma nova ativação não significa uma nova transmissão e não cria outro registro histórico. Esses eventos são emitidos em memória e não constituem uma fila persistente.
 
 A migração SQLite versão 1 cria apenas configuração e histórico do monitoramento; credenciais permanecem protegidas separadamente. Os endpoints locais são `GET/PUT /api/v1/monitor/config`, `GET /api/v1/monitor/status`, `POST /api/v1/monitor/start`, `POST /api/v1/monitor/stop`, `GET /api/v1/monitor/sessions` e `GET /api/v1/twitch/channel`. Escritas exigem a origem local e JSON. Fechar o aplicativo encerra as tarefas de monitoramento sem finalizar sessões que não tenham encerramento confirmado.
+
+## Clipes oficiais (0.4.0, em revisão)
+
+A criação está desligada por padrão. Ao ativá-la, confirme separadamente que a Twitch pode publicar o clipe. O botão de permissões solicita `clips:edit` e `channel:manage:clips`; uma recusa mantém o monitoramento anterior. O canal monitorado deve pertencer à conta conectada. Configure duração de 5 a 60 segundos, download, diretório e limite de armazenamento; durante uma live confirmada, use **Gerar corte agora**. A biblioteca mostra o processamento, permite reproduzir, salvar, aprovar ou rejeitar e solicitar novo download. A duração e a janela efetivas dependem da Twitch.
+
+As migrações SQLite 2 e 3 criam a fila e registram o prazo por solicitação, sem tokens ou URLs temporárias. Uma solicitação expira antes de ser enviada quando ultrapassa seu prazo configurável de 1 a 30 segundos (padrão 30), inclusive após reiniciar ou esperar pela autenticação. Um POST de resultado incerto fica em `UNKNOWN_OUTCOME` e não é repetido automaticamente; consulte a Twitch antes de solicitar outro. Clipes já criados com download manual aguardam sem ocupar a fila; ao solicitar download após timeout, uma nova consulta usa o ID existente e um novo prazo de até 60 segundos. O intervalo mínimo é 15 segundos. Arquivos usam identificadores internos, transferência em streaming limitada, verificações estruturais MP4 e publicação atômica sem sobrescrita. O limite cobre arquivos gerenciados e não impede outros programas de consumir espaço. A validação estrutural não garante que o vídeo seja decodificável.
+
+A URL temporária é aceita somente no host HTTPS atualmente exemplificado pela Twitch (`production.assets.clips.twitchcdn.net`), com DNS público e verificação a cada redirecionamento. A API não garante esse hostname: outros hosts, respostas chunked ou sem Content-Length serão recusados até revisão. Não são enviados tokens OAuth ao servidor de mídia. `editor:manage:clips` para canais de terceiros e criação por VOD ficam para missões futuras.
+
+**Homologação pessoal futura:** em seu próprio computador e numa live que você possa usar, conecte a conta proprietária, conceda os dois escopos, monitore a live, confirme o consentimento e gere um clipe de teste. Compare título e duração na Twitch, aguarde o download, reproduza e reinicie o aplicativo para verificar a biblioteca. Teste uma recusa de permissão e uma interrupção; não compartilhe URLs temporárias ou credenciais. Esta integração ainda não foi homologada com a Twitch real.
+
+A API local oferece `GET/PUT /api/v1/clips/config`, `POST /api/v1/clips/create`, `GET /api/v1/clips`, `GET /api/v1/clips/{id}`, `GET /api/v1/clips/{id}/media` e ações POST `retry-download`, `approve` e `reject`. As mesmas proteções locais de Host, origem e JSON se aplicam às escritas.
 
 ## Licença
 

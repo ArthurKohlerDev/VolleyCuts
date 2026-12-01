@@ -78,6 +78,7 @@ class TwitchClient:
             400: "bad_request",
             401: "unauthorized",
             403: "forbidden",
+            404: "not_found",
             409: "conflict",
             429: "rate_limited",
         }
@@ -120,6 +121,20 @@ class TwitchClient:
             "https://api.twitch.tv" + path,
             params=params,
             headers={"Client-Id": client_id, "Authorization": f"Bearer {access_token}"},
+        )
+
+    async def create_clip(
+        self, client_id: str, token: str, *, broadcaster_id: str, duration: float, title: str
+    ) -> dict:
+        params = {"broadcaster_id": broadcaster_id, "duration": str(duration)}
+        if title:
+            params["title"] = title
+        return await self._request(
+            "POST",
+            "https://api.twitch.tv/helix/clips",
+            expected=(202,),
+            headers={"Client-Id": client_id, "Authorization": f"Bearer {token}"},
+            params=params,
         )
 
     async def create_event_subscription(

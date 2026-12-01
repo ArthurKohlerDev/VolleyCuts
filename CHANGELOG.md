@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — em revisão
+
+- Missão 04.1: expiração de solicitações não enviadas, capacidade separada para download manual e novas tentativas por ID oficial.
+
+- Criação oficial de clipes sob consentimento, fila persistente, download protegido e biblioteca local provisória.
+- OAuth incremental para a conta proprietária; integração real ainda não homologada.
+
 ## 0.3.0 — em revisão
 
 - Missão 03.1: ativações idempotentes para lives já conhecidas e contingência Helix durante falhas do EventSub.
