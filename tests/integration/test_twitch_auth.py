@@ -1020,3 +1020,62 @@ def test_eventsub_subscription_statuses_are_propagated_without_retry(tmp_path, s
         assert error.value.kind == kind and len(attempts) == 1
         assert "fake-secret" not in str(error.value)
         assert store.value["refresh_token"] == "fake-refresh"
+
+
+def test_clip_scope_denied_preserves_existing_session(tmp_path):
+    app, session, store, fake = build(tmp_path)
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        authorize(client)
+        old = store.value.copy()
+        response = client.post(
+            "/api/v1/twitch/auth/clips", json={}, headers={"Origin": "http://127.0.0.1:8000"}
+        )
+        assert response.status_code == 200 and session.state == "connected"
+        q = parse_qs(urlsplit(response.json()["authorization_url"]).query)
+        assert set(q["scope"][0].split()) == {"clips:edit", "channel:manage:clips"}
+        client.get(
+            "/api/v1/twitch/auth/callback",
+            params={"state": q["state"][0], "error": "access_denied"},
+            follow_redirects=False,
+        )
+        assert session.state == "connected" and store.value == old
+        assert session.status()["permission_error"]
+
+
+def test_clip_scope_upgrade_verifies_user_and_permissions(tmp_path):
+    fake = TwitchFake()
+    upgrade = {"active": False}
+
+    def handler(request):
+        if request.url.path == "/oauth2/validate" and upgrade["active"]:
+            return httpx.Response(
+                200,
+                json={
+                    "client_id": "client123",
+                    "user_id": "42",
+                    "login": "player",
+                    "scopes": ["clips:edit", "channel:manage:clips"],
+                    "expires_in": 3600,
+                },
+            )
+        return fake(request)
+
+    store = MemoryStore()
+    remote = TwitchClient(httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    session = AuthSession(store, remote, "http://localhost:8000/api/v1/twitch/auth/callback")
+    settings = replace(load_settings({}), data_dir=tmp_path / "data", log_dir=tmp_path / "logs")
+    with TestClient(create_app(settings, session), base_url="http://127.0.0.1:8000") as client:
+        authorize(client)
+        r = client.post(
+            "/api/v1/twitch/auth/clips", json={}, headers={"Origin": "http://127.0.0.1:8000"}
+        )
+        q = parse_qs(urlsplit(r.json()["authorization_url"]).query)
+        upgrade["active"] = True
+        client.get(
+            "/api/v1/twitch/auth/callback",
+            params={"state": q["state"][0], "code": "fake-code"},
+            follow_redirects=False,
+        )
+        assert session.state == "connected"
+        assert set(session.account["scopes"]) == {"clips:edit", "channel:manage:clips"}
+        assert "fake-access" not in client.get("/api/v1/twitch/auth/status").text

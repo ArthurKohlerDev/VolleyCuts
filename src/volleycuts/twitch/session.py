@@ -30,6 +30,8 @@ class AuthSession:
         self.store, self.client, self.redirect = store, client, redirect
         self.lock = asyncio.Lock()
         self.pending = None
+        self.pending_upgrade = None
+        self.permission_error = None
         self.credentials = None
         self.account = None
         self.state = "disconnected"
@@ -40,7 +42,11 @@ class AuthSession:
         self.rate_limit_until = 0.0
 
     def status(self) -> dict:
-        return {"state": self.state, "account": self.account if self.state == "connected" else None}
+        return {
+            "state": self.state,
+            "account": self.account if self.state == "connected" else None,
+            "permission_error": self.permission_error,
+        }
 
     async def start(self) -> None:
         async with self.lock:
@@ -137,12 +143,83 @@ class AuthSession:
                 }
             )
 
+    async def authorize_clips(self) -> str:
+        """Request only the two clip scopes after an explicit local action."""
+        async with self.lock:
+            if self.state != "connected" or not self.credentials or not self.account:
+                raise AuthError("Conecte a conta Twitch primeiro")
+            if self.pending:
+                raise AuthError("Uma autorização já está em andamento")
+            state = secrets.token_urlsafe(32)
+            verifier = secrets.token_urlsafe(64)
+            client_id = self.credentials["client_id"]
+            self.pending = (state, verifier, client_id, time.monotonic() + 600)
+            self.pending_upgrade = {
+                "user_id": self.account["id"],
+                "scopes": ("clips:edit", "channel:manage:clips"),
+            }
+            self.permission_error = None
+            return "https://id.twitch.tv/oauth2/authorize?" + urlencode(
+                {
+                    "response_type": "code",
+                    "client_id": client_id,
+                    "redirect_uri": self.redirect,
+                    "scope": "clips:edit channel:manage:clips",
+                    "state": state,
+                    "code_challenge": challenge(verifier),
+                    "code_challenge_method": "S256",
+                    "force_verify": "true",
+                }
+            )
+
+    async def _upgrade_locked(self, pending, upgrade, code: str) -> None:
+        if (
+            self.state != "connected"
+            or not self.account
+            or self.account.get("id") != upgrade["user_id"]
+        ):
+            raise AuthError("A sessão mudou; inicie novamente a autorização")
+        try:
+            tokens = await self.client.exchange(pending[2], code, pending[1], self.redirect)
+            record = self._record(tokens, pending[2])
+            info = await self.client.validate(record["access_token"])
+            scopes = info.get("scopes")
+            if (
+                info.get("client_id") != pending[2]
+                or info.get("user_id") != upgrade["user_id"]
+                or not isinstance(scopes, list)
+                or not set(upgrade["scopes"]).issubset(scopes)
+            ):
+                raise AuthError("Conta ou permissões não correspondem à solicitação")
+            user = await self.client.user(pending[2], record["access_token"])
+            if user.get("id") != upgrade["user_id"]:
+                raise AuthError("Conta não corresponde à sessão atual")
+            self.store.save(record)
+            self.credentials = record
+            await self._validate_locked()
+            if self.state != "connected":
+                raise AuthError("Não foi possível validar a nova autorização")
+        except (TwitchError, StorageError):
+            raise AuthError("Não foi possível atualizar as permissões") from None
+
     async def callback(self, state: str, code: str | None, error: str | None) -> None:
         async with self.lock:
             pending = self.pending
             if not pending or not state.isascii() or not hmac.compare_digest(pending[0], state):
                 raise AuthError("Autorização inválida ou já utilizada")
             self.pending = None
+            upgrade, self.pending_upgrade = self.pending_upgrade, None
+            if upgrade:
+                if time.monotonic() > pending[3] or error or not code:
+                    self.permission_error = "Autorização de clipes negada ou expirada"
+                    raise AuthError(self.permission_error)
+                try:
+                    await self._upgrade_locked(pending, upgrade, code)
+                except AuthError:
+                    self.permission_error = "Não foi possível atualizar as permissões de clipes"
+                    raise
+                self.permission_error = None
+                return
             if time.monotonic() > pending[3]:
                 self.state = "disconnected"
                 raise AuthError("Autorização expirada")
@@ -377,6 +454,54 @@ class AuthSession:
                     self._failure(exc)
                 raise
 
+    async def create_clip(self, *, broadcaster_id: str, duration: float, title: str) -> dict:
+        """A fixed endpoint only; retry solely after a definite unauthorized response."""
+        async with self.lock:
+            if time.monotonic() < self.rate_limit_until:
+                raise TwitchError("rate_limited", self.rate_limit_until - time.monotonic())
+            if self.state != "connected" or not self.credentials or not self.account:
+                raise TwitchError("session_unavailable")
+            if self.account.get("id") != broadcaster_id or "clips:edit" not in self.account.get(
+                "scopes", []
+            ):
+                raise TwitchError("forbidden")
+            record = self.credentials
+            try:
+                return await self.client.create_clip(
+                    record["client_id"],
+                    record["access_token"],
+                    broadcaster_id=broadcaster_id,
+                    duration=duration,
+                    title=title,
+                )
+            except TwitchError as exc:
+                if exc.kind != "unauthorized":
+                    if exc.kind == "rate_limited":
+                        self._failure(exc)
+                    raise
+            await self._refresh_locked(record)
+            if self.state != "connected" or not self.credentials or not self.account:
+                raise TwitchError("session_unavailable")
+            if self.account.get("id") != broadcaster_id or "clips:edit" not in self.account.get(
+                "scopes", []
+            ):
+                raise TwitchError("forbidden")
+            record = self.credentials
+            try:
+                return await self.client.create_clip(
+                    record["client_id"],
+                    record["access_token"],
+                    broadcaster_id=broadcaster_id,
+                    duration=duration,
+                    title=title,
+                )
+            except TwitchError as exc:
+                if exc.kind == "unauthorized":
+                    await self._discard_locked("reauthorization_required")
+                elif exc.kind == "rate_limited":
+                    self._failure(exc)
+                raise
+
     async def create_event_subscription(
         self, *, event_type: str, broadcaster_id: str, session_id: str
     ) -> dict:
@@ -401,6 +526,7 @@ class AuthSession:
     async def disconnect(self) -> bool:
         async with self.lock:
             self.pending = None
+            self.pending_upgrade = None
             record = self.credentials
             # Clear local session first, even if Twitch is unreachable.
             await self._discard_locked("disconnected")

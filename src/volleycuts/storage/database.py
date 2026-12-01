@@ -26,4 +26,29 @@ def initialize_database(data_dir: Path) -> Path:
                     UNIQUE(stream_id, broadcaster_id)
                 )""")
                 connection.execute("PRAGMA user_version = 1")
+            version = 1
+        if version == 1:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                # Another process may have migrated while this connection waited.
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 1:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS clip_config (
+                        id INTEGER PRIMARY KEY CHECK (id=1), enabled INTEGER NOT NULL DEFAULT 0,
+                        duration REAL NOT NULL DEFAULT 30, auto_download INTEGER NOT NULL DEFAULT 1,
+                        directory TEXT NOT NULL DEFAULT '', storage_limit INTEGER NOT NULL DEFAULT 5368709120
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS clips (
+                        id TEXT PRIMARY KEY, request_key TEXT NOT NULL UNIQUE, twitch_id TEXT UNIQUE,
+                        broadcaster_id TEXT NOT NULL, stream_id TEXT, session_id INTEGER,
+                        title TEXT NOT NULL DEFAULT '', requested_title TEXT NOT NULL DEFAULT '', requested_duration REAL NOT NULL,
+                        actual_duration REAL, origin TEXT NOT NULL, requested_at TEXT NOT NULL,
+                        twitch_created_at TEXT, state TEXT NOT NULL, relative_path TEXT,
+                        file_size INTEGER, error_category TEXT, approval TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
+                        last_attempt_at TEXT, storage_root TEXT NOT NULL, storage_limit INTEGER NOT NULL,
+                        download_requested INTEGER NOT NULL DEFAULT 1, metadata_ready INTEGER NOT NULL DEFAULT 0,
+                        FOREIGN KEY(session_id) REFERENCES stream_sessions(id)
+                    )""")
+                    connection.execute("INSERT OR IGNORE INTO clip_config(id) VALUES(1)")
+                    connection.execute("PRAGMA user_version = 2")
     return path

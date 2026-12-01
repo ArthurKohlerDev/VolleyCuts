@@ -12,6 +12,8 @@ from starlette.types import Receive, Scope, Send
 
 from volleycuts.core.config import Settings, load_settings
 from volleycuts.core.logging import configure_logging
+from volleycuts.clips.manager import ClipManager
+from volleycuts.storage.clips import ClipRepository
 from volleycuts.storage.database import initialize_database
 from volleycuts.storage.monitor import MonitorRepository
 from volleycuts.storage.credentials import DPAPIStore
@@ -20,6 +22,7 @@ from volleycuts.twitch.session import AuthSession
 from volleycuts.twitch.monitor import MonitorSupervisor
 from volleycuts.web.auth import router_for
 from volleycuts.web.monitor import monitor_router
+from volleycuts.web.clips import router_for_clips
 
 
 class SafeFastAPI(FastAPI):
@@ -60,6 +63,10 @@ def create_app(
         MonitorRepository(config.data_dir / "volleycuts.sqlite3"), session
     )
 
+    clip_manager = ClipManager(
+        ClipRepository(config.data_dir / "volleycuts.sqlite3"), session, supervisor, config.data_dir
+    )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         try:
@@ -67,6 +74,7 @@ def create_app(
             initialize_database(config.data_dir)
             await session.start()
             await supervisor.start_app()
+            await clip_manager.start()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -77,6 +85,7 @@ def create_app(
             raise RuntimeError("Application shutdown failed") from None
         finally:
             try:
+                await clip_manager.close()
                 await supervisor.close()
                 await session.close()
             except Exception:
@@ -86,15 +95,17 @@ def create_app(
 
     app = SafeFastAPI(title=config.name, version=config.version, lifespan=lifespan)
     app.state.monitor = supervisor
+    app.state.clips = clip_manager
     app.include_router(
         router_for(session, config.port, lambda: supervisor.stop(reason="account_disconnected"))
     )
     app.include_router(monitor_router(supervisor))
+    app.include_router(router_for_clips(clip_manager))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
         path = request.url.path
-        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/")):
+        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips")):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
             hosts = request.headers.getlist("host")
             origin = request.headers.get("origin")
@@ -120,7 +131,7 @@ def create_app(
                         status_code=403, content={"detail": "Requisição não autorizada"}
                     )
         response = await call_next(request)
-        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/")):
+        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips")):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Content-Type-Options"] = "nosniff"
