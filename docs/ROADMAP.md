@@ -1,6 +1,6 @@
 # Roadmap
 
-Estado atual: Missão 01 em revisão; homologação e integração pendentes. Versões são metas sequenciais, não datas prometidas. A fonte de critérios é [MISSIONS.md](MISSIONS.md).
+Estado atual: Missões 01 e 02 em revisão; homologação e integração sequenciais pendentes. Versões são metas sequenciais, não datas prometidas. A fonte de critérios é [MISSIONS.md](MISSIONS.md).
 
 | Missão | Versão alvo | Entrega |
 |---|---|---|
