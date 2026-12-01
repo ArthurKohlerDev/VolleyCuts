@@ -2,7 +2,7 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status: Missões 01–04 e 05.1 em revisão; Missão 05.2 em desenvolvimento no PR #5. Homologação humana e integração pendentes.**
+**Status: Missões 01–04 e 05.1 em revisão; Missão 05.3 em revisão no PR #5. Homologação humana e integração pendentes.**
 
 VolleyCuts é um robô local para acompanhar lives da Twitch, detectar momentos relevantes durante a transmissão e preparar vídeos curtos para TikTok, Instagram Reels e YouTube Shorts. O primeiro jogo suportado será Just Volleyball; novos jogos poderão ser adicionados por módulos.
 
@@ -68,7 +68,7 @@ Test-Path .\data\volleycuts.sqlite3
 
 Os resultados esperados são `status: ok`, `version: 0.5.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
 
-`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações versionadas de monitoramento, clipes e captura (atualmente versão 6).
+`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações versionadas de monitoramento, clipes e captura (atualmente versão 7).
 
 ## Autenticação Twitch (0.2.0, em revisão)
 
@@ -113,7 +113,7 @@ A API local oferece `GET/PUT /api/v1/clips/config`, `POST /api/v1/clips/create`,
 
 ## Captura local (0.5.0, em desenvolvimento)
 
-A Missão 05.1 adicionou captura sintética local com FFmpeg e indexação SQLite. A Missão 05.2 adiciona retenção circular em bytes e duração, reservas internas de janela, identificação de descontinuidades e métricas no dashboard/API. O buffer inicia em 180 segundos e 512 MiB. Captura exige consentimento e permanece desabilitada por padrão. A validação é feita com mídia sintética; não houve homologação com Twitch real. Consulte [docs/CAPTURE.md](docs/CAPTURE.md) para limites, recuperação, dependências e comando do teste prolongado.
+A Missão 05.1 adicionou captura sintética local com FFmpeg e indexação SQLite. A Missão 05.2 adicionou retenção circular em bytes e duração, reservas internas de janela, identificação de descontinuidades e métricas no dashboard/API. A Missão 05.3 adiciona cortes MP4 locais de 5 a 60 segundos e janelas com pré/pós-evento, fila persistente limitada e biblioteca unificada. Use **Gerar corte local** após acumular mídia suficiente; acompanhe a fila e reproduza, baixe, aprove ou rejeite pela biblioteca. As rotas são `POST /api/v1/capture/clips`, `GET /api/v1/capture/jobs`, `GET /api/v1/capture/jobs/{id}` e `POST /api/v1/capture/jobs/{id}/cancel`. O buffer inicia em 180 segundos e 512 MiB. Captura exige consentimento e permanece desabilitada por padrão. A validação é feita com mídia sintética; não houve homologação com Twitch real. Consulte [docs/CAPTURE.md](docs/CAPTURE.md) para limites, recuperação, dependências e comando do teste prolongado.
 
 ## Licença
 

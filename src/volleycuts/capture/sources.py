@@ -51,21 +51,34 @@ class SyntheticSource:
     width: int = 1280
     height: int = 720
     fps: int = 30
+    marker_change_pts: float | None = None
 
     def __post_init__(self):
         if (self.width, self.height, self.fps) not in {(1280, 720, 30), (640, 360, 30)}:
             raise ValueError("invalid synthetic format")
 
     def ffmpeg_inputs(self) -> tuple[str, ...]:
+        video = f"testsrc2=size={self.width}x{self.height}:rate={self.fps}"
+        audio = "sine=frequency=1000:sample_rate=48000"
+        if self.marker_change_pts is not None:
+            marker = f"{self.marker_change_pts:.3f}"
+            video += (
+                ",drawbox=x=0:y=0:w=48:h=48:color=red:t=fill:enable='lt(t,"
+                + marker
+                + ")',drawbox=x=0:y=0:w=48:h=48:color=blue:t=fill:enable='gte(t,"
+                + marker
+                + ")'"
+            )
+            audio = f"aevalsrc=if(gte(t\\,{marker})\\,0.1*sin(2*PI*1000*t)\\,0):s=48000"
         return (
             "-re",
             "-f",
             "lavfi",
             "-i",
-            f"testsrc2=size={self.width}x{self.height}:rate={self.fps}",
+            video,
             "-re",
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=1000:sample_rate=48000",
+            audio,
         )

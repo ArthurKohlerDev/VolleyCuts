@@ -1,6 +1,7 @@
 """Versioned capture settings, media index, retention and leases."""
 
 import os
+import math
 import sqlite3
 import sys
 from contextlib import closing
@@ -471,8 +472,14 @@ class CaptureStore:
             db.commit()
             return removed
 
-    def reserve_window(self, *, epoch: str, start: float, end: float) -> dict:
-        if end <= start or end - start > 180:
+    def reserve_window(
+        self, *, epoch: str, start: float, end: float, allow_partial_end: bool = False
+    ) -> dict:
+        if (
+            not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (start, end))
+            or end <= start
+            or end - start > 180
+        ):
             raise CaptureStorageError("invalid reservation window")
         now = datetime.now(timezone.utc)
         token = uuid4().hex
@@ -493,11 +500,28 @@ class CaptureStore:
                 ORDER BY s.sequence""",
                 (epoch, start, end),
             ).fetchall()
-            if not rows or rows[0]["video_start"] > start or rows[-1]["video_end"] < end:
+            if (
+                not rows
+                or rows[0]["video_start"] > start
+                or (not allow_partial_end and rows[-1]["video_end"] < end)
+                or rows[-1]["video_end"] <= start
+            ):
                 raise CaptureStorageError("window_unavailable")
             group = rows[0]["timeline_group"]
             if not group:
                 raise CaptureStorageError("window_timeline_unresolved")
+            if any(
+                row["integrity"] != "decoded"
+                or not row["video_codec"]
+                or not row["audio_codec"]
+                or row["audio_end"] <= row["audio_start"]
+                or row["audio_start"] > row["video_start"] + 0.1
+                or row["audio_end"] < row["video_end"] - 0.1
+                or row["stream_id"] != rows[0]["stream_id"]
+                or row["broadcaster_id"] != rows[0]["broadcaster_id"]
+                for row in rows
+            ):
+                raise CaptureStorageError("window_media_invalid")
             for previous, current in zip(rows, rows[1:]):
                 if (
                     current["sequence"] != previous["sequence"] + 1
@@ -528,6 +552,113 @@ class CaptureStore:
             )
             db.commit()
         return {"token": token, "segments": [dict(row) for row in rows]}
+
+    def reservation_segments(self, token: str) -> list[dict]:
+        with closing(self._connect()) as db:
+            return [
+                dict(row)
+                for row in db.execute(
+                    """SELECT s.*,r.directory AS root_directory FROM capture_reservations c
+                    JOIN capture_reservation_segments rs ON rs.token=c.token
+                    JOIN capture_segments s ON s.id=rs.segment_id
+                    JOIN capture_roots r ON r.id=s.storage_root_id
+                    WHERE c.token=? AND c.expires_at>? AND s.retention_state='ACTIVE'
+                    ORDER BY s.sequence""",
+                    (token, datetime.now(timezone.utc).isoformat()),
+                )
+            ]
+
+    def renew_reservation(self, token: str, *, ttl_seconds: int = 600) -> bool:
+        if not 30 <= ttl_seconds <= 900:
+            raise CaptureStorageError("invalid reservation lifetime")
+        now = datetime.now(timezone.utc)
+        with closing(self._connect()) as db, db:
+            return (
+                db.execute(
+                    """UPDATE capture_reservations SET expires_at=?,owner_pid=?,owner_instance_id=?,
+                owner_process_started_at=? WHERE token=? AND expires_at>? AND owner_instance_id=?""",
+                    (
+                        (now + timedelta(seconds=ttl_seconds)).isoformat(),
+                        self.owner_pid,
+                        self.owner_instance_id,
+                        self.owner_process_started_at,
+                        token,
+                        now.isoformat(),
+                        self.owner_instance_id,
+                    ),
+                ).rowcount
+                == 1
+            )
+
+    def extend_reservation(self, token: str, *, end: float) -> list[dict]:
+        """Extend an existing lease only over the same continuous group and identity."""
+        if not isinstance(end, (int, float)) or not math.isfinite(end):
+            raise CaptureStorageError("invalid reservation window")
+        now = datetime.now(timezone.utc)
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            lease = db.execute(
+                """SELECT * FROM capture_reservations WHERE token=? AND expires_at>? 
+                AND owner_instance_id=?""",
+                (token, now.isoformat(), self.owner_instance_id),
+            ).fetchone()
+            if not lease:
+                db.rollback()
+                raise CaptureStorageError("reservation_lost")
+            rows = db.execute(
+                """SELECT s.*,r.directory AS root_directory FROM capture_reservation_segments rs
+                JOIN capture_segments s ON s.id=rs.segment_id JOIN capture_roots r ON r.id=s.storage_root_id
+                WHERE rs.token=? ORDER BY s.sequence""",
+                (token,),
+            ).fetchall()
+            if not rows:
+                db.rollback()
+                raise CaptureStorageError("reservation_lost")
+            last = rows[-1]
+            if end - rows[0]["video_start"] > 180:
+                db.rollback()
+                raise CaptureStorageError("invalid reservation window")
+            reserved_seconds = db.execute(
+                """SELECT COALESCE(SUM(s.duration),0) FROM capture_reservation_segments rs
+                JOIN capture_segments s ON s.id=rs.segment_id"""
+            ).fetchone()[0]
+            candidates = db.execute(
+                """SELECT s.*,r.directory AS root_directory FROM capture_segments s
+                JOIN capture_roots r ON r.id=s.storage_root_id
+                WHERE s.epoch=? AND s.sequence>? AND s.video_start<? AND s.retention_state='ACTIVE'
+                ORDER BY s.sequence""",
+                (last["epoch"], last["sequence"], end),
+            ).fetchall()
+            previous = last
+            added = []
+            for current in candidates:
+                if (
+                    current["sequence"] != previous["sequence"] + 1
+                    or current["stream_id"] != last["stream_id"]
+                    or current["broadcaster_id"] != last["broadcaster_id"]
+                    or current["epoch"] != last["epoch"]
+                    or current["timeline_group"] != last["timeline_group"]
+                    or current["video_start"] - previous["video_end"] > 0.1
+                    or current["video_start"] < previous["video_end"] - 0.1
+                    or current["video_codec"] != last["video_codec"]
+                    or current["audio_codec"] != last["audio_codec"]
+                    or current["integrity"] != "decoded"
+                    or current["audio_start"] > current["video_start"] + 0.1
+                    or current["audio_end"] < current["video_end"] - 0.1
+                ):
+                    db.rollback()
+                    raise CaptureStorageError("window_crosses_discontinuity")
+                db.execute(
+                    "INSERT INTO capture_reservation_segments(token,segment_id) VALUES(?,?)",
+                    (token, current["id"]),
+                )
+                added.append(dict(current))
+                previous = current
+            if reserved_seconds + sum(row["duration"] for row in added) > 360:
+                db.rollback()
+                raise CaptureStorageError("reservation_capacity")
+            db.commit()
+            return [dict(row) for row in rows] + added
 
     def release_reservation(self, token: str) -> bool:
         with closing(self._connect()) as db, db:

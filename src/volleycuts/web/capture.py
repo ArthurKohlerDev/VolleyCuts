@@ -1,12 +1,15 @@
 """Loopback controls for the managed capture service."""
 
 import asyncio
+import re
+from typing import Literal
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from volleycuts.capture.dependencies import diagnostics
+from volleycuts.capture.rendering import RenderError
 from volleycuts.capture.service import CaptureServiceError
 
 
@@ -21,7 +24,42 @@ class CaptureConfigInput(BaseModel):
     directory: str = Field(default="", max_length=1000)
 
 
-def capture_router(service):
+class LocalClipInput(BaseModel):
+    request_key: str = Field(min_length=1, max_length=128)
+    mode: Literal["LAST_SECONDS", "EVENT"] = "LAST_SECONDS"
+    duration: float = Field(default=30, ge=5, le=60)
+    broadcaster_id: str | None = Field(default=None, max_length=128)
+    stream_id: str | None = Field(default=None, max_length=128)
+    epoch: str | None = Field(default=None, max_length=32)
+    timeline_group: str | None = Field(default=None, max_length=128)
+    event_pts: float | None = None
+    before_seconds: float | None = Field(default=None, ge=0, le=60)
+    after_seconds: float | None = Field(default=None, ge=0, le=60)
+
+
+def public_job(job: dict | None) -> dict | None:
+    if job is None:
+        return None
+    visible = {
+        "id",
+        "mode",
+        "state",
+        "created_at",
+        "updated_at",
+        "start_pts",
+        "end_pts",
+        "event_pts",
+        "error_category",
+        "cancel_requested",
+        "segment_count",
+        "actual_start",
+        "actual_end",
+        "render_seconds",
+    }
+    return {key: value for key, value in job.items() if key in visible}
+
+
+def capture_router(service, local_clips=None):
     router = APIRouter()
 
     @router.get("/api/v1/capture/dependencies")
@@ -92,5 +130,61 @@ def capture_router(service):
     @router.get("/api/v1/capture/segments")
     async def segments():
         return {"segments": await asyncio.to_thread(service.segments)}
+
+    @router.post("/api/v1/capture/clips", status_code=202)
+    async def create_local_clip(body: LocalClipInput):
+        if local_clips is None:
+            return JSONResponse(status_code=503, content={"detail": "rendering_unavailable"})
+        try:
+            if body.mode == "LAST_SECONDS":
+                job = await local_clips.request_last(body.request_key, body.duration)
+            else:
+                if not all((body.broadcaster_id, body.stream_id, body.epoch, body.timeline_group)):
+                    return JSONResponse(status_code=400, content={"detail": "invalid_event_window"})
+                if (
+                    body.event_pts is None
+                    or body.before_seconds is None
+                    or body.after_seconds is None
+                ):
+                    return JSONResponse(status_code=400, content={"detail": "invalid_event_window"})
+                job = await local_clips.request_event(
+                    request_key=body.request_key,
+                    broadcaster_id=body.broadcaster_id,
+                    stream_id=body.stream_id,
+                    epoch=body.epoch,
+                    timeline_group=body.timeline_group,
+                    event_pts=body.event_pts,
+                    before_seconds=body.before_seconds,
+                    after_seconds=body.after_seconds,
+                )
+            return {"job": public_job(job)}
+        except RenderError as exc:
+            category = exc.category
+            status = 409 if category in {"queue_full", "idempotency_conflict"} else 400
+            return JSONResponse(status_code=status, content={"detail": category})
+
+    @router.get("/api/v1/capture/jobs")
+    async def render_jobs():
+        jobs = await local_clips.list() if local_clips else []
+        return {"jobs": [public_job(job) for job in jobs]}
+
+    @router.get("/api/v1/capture/jobs/{job_id}")
+    async def render_job(job_id: str):
+        job = (
+            await local_clips.get(job_id)
+            if local_clips and re.fullmatch(r"[0-9a-f]{32}", job_id)
+            else None
+        )
+        if not job:
+            return JSONResponse(status_code=404, content={"detail": "job_not_found"})
+        return {"job": public_job(job)}
+
+    @router.post("/api/v1/capture/jobs/{job_id}/cancel")
+    async def cancel_render(job_id: str):
+        if not local_clips or not re.fullmatch(r"[0-9a-f]{32}", job_id):
+            return JSONResponse(status_code=409, content={"detail": "job_not_cancellable"})
+        if not await local_clips.cancel(job_id):
+            return JSONResponse(status_code=409, content={"detail": "job_not_cancellable"})
+        return {"job": public_job(await local_clips.get(job_id))}
 
     return router

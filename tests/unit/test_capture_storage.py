@@ -77,6 +77,7 @@ def test_migrations_five_and_six_preserve_v4_rows_as_unresolved(tmp_path):
     database = tmp_path / "volleycuts.sqlite3"
     with sqlite3.connect(database) as connection:
         connection.executescript("""
+            CREATE TABLE clips(id TEXT PRIMARY KEY, origin TEXT NOT NULL);
             CREATE TABLE capture_segments (
                 id INTEGER PRIMARY KEY, stream_id TEXT NOT NULL, broadcaster_id TEXT NOT NULL,
                 epoch TEXT NOT NULL, sequence INTEGER NOT NULL, relative_path TEXT NOT NULL UNIQUE,
@@ -95,7 +96,7 @@ def test_migrations_five_and_six_preserve_v4_rows_as_unresolved(tmp_path):
     initialize_database(tmp_path)
     store = CaptureStore(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
         assert (
             connection.execute("SELECT storage_root_id FROM capture_segments").fetchone()[0] is None
         )
@@ -143,6 +144,26 @@ def test_reservation_protects_files_and_retention_reports_backpressure(tmp_path)
     result = store.retain(max_seconds=1, max_bytes=1000, remove=remove_row)
     assert result["blocked"] is False
     assert store.summary()["segments"] == 0
+
+
+def test_partial_event_reservation_extends_and_releases_atomically(tmp_path):
+    store, _ = make_store(tmp_path)
+    root = tmp_path / "capture"
+    with managed_directories(root):
+        pass
+    epoch = "e" * 32
+    for number in range(3):
+        add_segment(store, root, epoch, number, number * 2)
+
+    lease = store.reserve_window(epoch=epoch, start=0.5, end=7.5, allow_partial_end=True)
+    assert [row["sequence"] for row in lease["segments"]] == [0, 1, 2]
+    add_segment(store, root, epoch, 3, 6)
+    rows = store.extend_reservation(lease["token"], end=7.5)
+    assert [row["sequence"] for row in rows] == [0, 1, 2, 3]
+    assert store.renew_reservation(lease["token"])
+    assert store.summary()["reserved_segments"] == 4
+    assert store.release_reservation(lease["token"])
+    assert store.summary()["reserved_segments"] == 0
 
 
 def test_reservation_capacity_is_serialized_and_limited(tmp_path):
@@ -227,6 +248,7 @@ def test_migration_six_adds_process_identity_without_losing_leases(tmp_path):
     database = tmp_path / "volleycuts.sqlite3"
     with sqlite3.connect(database) as connection:
         connection.executescript("""
+            CREATE TABLE clips(id TEXT PRIMARY KEY, origin TEXT NOT NULL);
             CREATE TABLE capture_reservations (
                 token TEXT PRIMARY KEY, created_at TEXT NOT NULL,
                 expires_at TEXT NOT NULL, owner_pid INTEGER NOT NULL
@@ -240,7 +262,7 @@ def test_migration_six_adds_process_identity_without_losing_leases(tmp_path):
     initialize_database(tmp_path)
 
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
         columns = {row[1] for row in connection.execute("PRAGMA table_info(capture_reservations)")}
         assert {"owner_instance_id", "owner_process_started_at"} <= columns
         assert connection.execute(

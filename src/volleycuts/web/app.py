@@ -19,6 +19,7 @@ from volleycuts.storage.monitor import MonitorRepository
 from volleycuts.storage.credentials import DPAPIStore
 from volleycuts.storage.capture import CaptureStore
 from volleycuts.capture.service import CaptureService
+from volleycuts.capture.rendering import LocalClipService
 from volleycuts.twitch.client import TwitchClient
 from volleycuts.twitch.session import AuthSession
 from volleycuts.twitch.monitor import MonitorSupervisor
@@ -75,6 +76,11 @@ def create_app(
         config.data_dir,
         environment=config.environment,
     )
+    local_clips = LocalClipService(
+        capture_service,
+        ClipRepository(config.data_dir / "volleycuts.sqlite3"),
+        config.data_dir,
+    )
     supervisor.event_sink = capture_service.on_monitor_event
 
     @asynccontextmanager
@@ -86,6 +92,7 @@ def create_app(
             await supervisor.start_app()
             await clip_manager.start()
             await capture_service.start()
+            await local_clips.start()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -96,6 +103,7 @@ def create_app(
             raise RuntimeError("Application shutdown failed") from None
         finally:
             try:
+                await local_clips.close()
                 await capture_service.close()
                 await clip_manager.close()
                 await supervisor.close()
@@ -114,7 +122,8 @@ def create_app(
     )
     app.include_router(monitor_router(supervisor))
     app.include_router(router_for_clips(clip_manager))
-    app.include_router(capture_router(capture_service))
+    app.state.local_clips = local_clips
+    app.include_router(capture_router(capture_service, local_clips))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):

@@ -86,13 +86,14 @@ class ClipRepository:
                     raise ClipStoreError("idempotency_conflict")
                 return dict(existing)
             queued = db.execute(
-                """SELECT COUNT(*) FROM clips WHERE state IN ('REQUESTED','CREATING','DOWNLOADING')
-                OR (state='WAITING_TWITCH' AND (metadata_ready=0 OR download_requested=1))"""
+                """SELECT COUNT(*) FROM clips WHERE origin='TWITCH_OFFICIAL' AND (
+                state IN ('REQUESTED','CREATING','DOWNLOADING')
+                OR (state='WAITING_TWITCH' AND (metadata_ready=0 OR download_requested=1)))"""
             ).fetchone()[0]
             if queued >= queue_limit:
                 raise ClipStoreError("queue_full")
             latest = db.execute(
-                "SELECT requested_at FROM clips ORDER BY requested_at DESC LIMIT 1"
+                "SELECT requested_at FROM clips WHERE origin='TWITCH_OFFICIAL' ORDER BY requested_at DESC LIMIT 1"
             ).fetchone()
             if latest and datetime.fromisoformat(latest[0]) > datetime.now(
                 timezone.utc
@@ -112,7 +113,7 @@ class ClipRepository:
                     title,
                     title,
                     duration,
-                    "manual",
+                    "TWITCH_OFFICIAL",
                     requested_at or utc_now(),
                     "REQUESTED",
                     storage_root,
@@ -143,7 +144,9 @@ class ClipRepository:
     def pending(self) -> dict | None:
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT * FROM clips WHERE state='REQUESTED' OR (state='WAITING_TWITCH' AND (metadata_ready=0 OR download_requested=1)) ORDER BY requested_at LIMIT 1"
+                """SELECT * FROM clips WHERE origin='TWITCH_OFFICIAL' AND
+                (state='REQUESTED' OR (state='WAITING_TWITCH' AND
+                (metadata_ready=0 OR download_requested=1))) ORDER BY requested_at LIMIT 1"""
             ).fetchone()
             return dict(row) if row else None
 
@@ -190,8 +193,9 @@ class ClipRepository:
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             queued = db.execute(
-                """SELECT COUNT(*) FROM clips WHERE state IN ('REQUESTED','CREATING','DOWNLOADING')
-                OR (state='WAITING_TWITCH' AND (metadata_ready=0 OR download_requested=1))"""
+                """SELECT COUNT(*) FROM clips WHERE origin='TWITCH_OFFICIAL' AND (
+                state IN ('REQUESTED','CREATING','DOWNLOADING')
+                OR (state='WAITING_TWITCH' AND (metadata_ready=0 OR download_requested=1)))"""
             ).fetchone()[0]
             if queued >= 20:
                 return False

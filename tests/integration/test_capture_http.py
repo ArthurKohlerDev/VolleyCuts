@@ -77,3 +77,52 @@ def test_capture_controls_are_local_consent_gated_and_hide_paths(tmp_path):
         assert client.post("/api/v1/capture/start", headers=headers, json={}).status_code == 409
         assert client.post("/api/v1/capture/stop", headers=headers, json={}).status_code == 200
         assert client.put("/api/v1/capture/config", json={"enabled": True}).status_code == 403
+
+
+def test_local_clip_api_is_local_and_hides_internal_fields(tmp_path):
+    settings = replace(load_settings({}), data_dir=tmp_path, log_dir=tmp_path / "logs")
+    app = create_app(settings, auth_session=OfflineAuth())
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        headers = {"Origin": "http://127.0.0.1:8000"}
+        assert client.get("/api/v1/capture/jobs").json() == {"jobs": []}
+        body = {"request_key": "safe-request", "duration": 30}
+        assert client.post("/api/v1/capture/clips", json=body).status_code == 403
+        assert (
+            client.post(
+                "/api/v1/capture/clips", headers={"Origin": "https://evil.invalid"}, json=body
+            ).status_code
+            == 403
+        )
+        result = client.post("/api/v1/capture/clips", headers=headers, json=body)
+        assert result.status_code == 400
+        assert result.json() == {"detail": "media_unavailable"}
+        job = app.state.local_clips.jobs.enqueue(
+            request_key="private-job-key",
+            mode="LAST_SECONDS",
+            state="RENDERING",
+            reservation_token="fictitious-private-reservation",
+            window={
+                "broadcaster_id": "synthetic",
+                "stream_id": "synthetic",
+                "epoch": "a" * 32,
+                "timeline_group": "test-group",
+                "start_pts": 1.0,
+                "end_pts": 6.0,
+                "event_pts": None,
+                "segments": [{"id": 1}],
+            },
+        )
+        result = client.get(f"/api/v1/capture/jobs/{job['id']}")
+        assert result.status_code == 200
+        for private in ("fictitious-private-reservation", "private-job-key", str(tmp_path)):
+            assert private not in result.text
+            assert private not in client.get("/api/v1/capture/jobs").text
+        assert (
+            client.get("/api/v1/capture/jobs", headers={"Host": "evil.invalid"}).status_code == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/capture/jobs/{job['id']}/cancel", headers=headers, json={}
+            ).status_code
+            == 200
+        )

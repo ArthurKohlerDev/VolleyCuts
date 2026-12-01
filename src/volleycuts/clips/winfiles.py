@@ -236,6 +236,50 @@ class ManagedRead:
         self.file.close()
 
 
+class ManagedOutput(ManagedRead):
+    """Exclusive handle for validating and atomically publishing a completed output."""
+
+    def __init__(self, path: Path):
+        import msvcrt
+
+        self.api = _api()
+        handle = self.api.CreateFileW(str(path), 0x80010000, 0, None, 3, 0x00200080, None)
+        if _is_invalid(handle):
+            raise UnsafePathError("unable to open completed media")
+        try:
+            _check_handle(self.api, handle, directory=False)
+            fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+            self.file = os.fdopen(fd, "rb")
+        except BaseException:
+            self.api.CloseHandle(handle)
+            raise
+        self.handle = msvcrt.get_osfhandle(self.file.fileno())
+
+    def publish(self, target: Path):
+        filename = str(target)
+
+        class Rename(ctypes.Structure):
+            _fields_ = [
+                ("replace", wintypes.BOOL),
+                ("root", wintypes.HANDLE),
+                ("length", wintypes.DWORD),
+                ("name", wintypes.WCHAR * (len(filename) + 1)),
+            ]
+
+        info = Rename(False, None, len(filename.encode("utf-16-le")), filename)
+        if not self.api.SetFileInformationByHandle(
+            self.handle, 3, ctypes.byref(info), ctypes.sizeof(info)
+        ):
+            raise UnsafePathError("unable to publish completed media")
+
+    def remove(self):
+        delete = wintypes.BOOL(True)
+        if not self.api.SetFileInformationByHandle(
+            self.handle, 4, ctypes.byref(delete), ctypes.sizeof(delete)
+        ):
+            raise UnsafePathError("unable to remove incomplete media")
+
+
 def remove_temporary(path: Path) -> None:
     """Delete a known incomplete regular file by handle, without following links."""
     api = _api()

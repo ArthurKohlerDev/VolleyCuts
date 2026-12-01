@@ -169,4 +169,46 @@ def initialize_database(data_dir: Path) -> Path:
                                 f"ALTER TABLE capture_reservations ADD COLUMN {name} {definition}"
                             )
                     connection.execute("PRAGMA user_version = 6")
+            version = 6
+        if version == 6:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 6:
+                    columns = {row[1] for row in connection.execute("PRAGMA table_info(clips)")}
+                    additions = (
+                        ("capture_epoch", "TEXT"),
+                        ("timeline_group", "TEXT"),
+                        ("requested_start", "REAL"),
+                        ("requested_end", "REAL"),
+                        ("actual_start", "REAL"),
+                        ("actual_end", "REAL"),
+                        ("video_codec", "TEXT"),
+                        ("audio_codec", "TEXT"),
+                        ("width", "INTEGER"),
+                        ("height", "INTEGER"),
+                    )
+                    for name, definition in additions:
+                        if name not in columns:
+                            connection.execute(f"ALTER TABLE clips ADD COLUMN {name} {definition}")
+                    connection.execute(
+                        "UPDATE clips SET origin='TWITCH_OFFICIAL' WHERE origin!='LOCAL_CAPTURE'"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS local_render_jobs (
+                        id TEXT PRIMARY KEY, request_key TEXT NOT NULL UNIQUE,
+                        mode TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL, broadcaster_id TEXT NOT NULL,
+                        stream_id TEXT NOT NULL, epoch TEXT NOT NULL, timeline_group TEXT NOT NULL,
+                        start_pts REAL NOT NULL, end_pts REAL NOT NULL, event_pts REAL,
+                        reservation_token TEXT, error_category TEXT,
+                        cancel_requested INTEGER NOT NULL DEFAULT 0,
+                        segment_count INTEGER NOT NULL DEFAULT 0, actual_start REAL,
+                        actual_end REAL, render_seconds REAL, rendered_duration REAL,
+                        file_size INTEGER, width INTEGER, height INTEGER,
+                        FOREIGN KEY(id) REFERENCES clips(id) ON DELETE CASCADE
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_local_render_queue ON local_render_jobs(state,created_at)"
+                    )
+                    connection.execute("PRAGMA user_version = 7")
     return path

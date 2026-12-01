@@ -60,3 +60,12 @@ O runner não mantém um CSV nem uma coleção crescente de nomes; avança pelo 
 ## D18 — Identidade segura do proprietário de reservas (2026-12-01)
 
 Contexto: `os.kill(pid, 0)` no Windows pode chamar `TerminateProcess`, então não serve como consulta de existência. Decisão: migração SQLite 6 persiste um ID aleatório da instância e a hora de criação do processo proprietário. No Windows, consultar com `OpenProcess` usando `PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE`, `WaitForSingleObject(..., 0)` e `GetProcessTimes`; nunca enviar sinais. Um estado ativo com hora de criação diferente identifica PID reutilizado; somente processos comprovadamente encerrados são recuperados. Se consulta, identidade ou permissão forem indeterminadas, preservar a reserva até o vencimento. Reservas anteriores à migração têm identidade desconhecida e seguem essa política conservadora. Em POSIX, `os.kill(pid, 0)` permanece restrito à ramificação POSIX; quando não há identificador confiável de início, preservar a reserva.
+
+
+## D19 — Cortes locais e biblioteca unificada (2026-12-01)
+
+A migração SQLite 7 acrescenta os metadados temporais e a fila persistente de renderização à biblioteca existente. Há uma renderização simultânea e cinco trabalhos ativos no máximo. Uma chave idempotente impede duplicação. Reservas persistentes protegem a mídia anterior ao evento imediatamente e são estendidas conforme chegam os segmentos posteriores. A fila renova suas reservas; sucesso, falha e cancelamento as liberam após os processos pararem.
+
+O renderizador recodifica somente a janela selecionada para H.264/AAC, usando FFprobe, validação estrutural e decodificação completa antes da publicação atômica sem sobrescrita. Essa escolha prioriza precisão temporal frente aos limites dos keyframes de stream copy. Cortes ficam na biblioteca com origem LOCAL_CAPTURE e usam os controles existentes de reprodução, aprovação e download.
+
+Metadados validados são persistidos em VALIDATING antes do rename. Após reinício, RENDERING falha sem replay; VALIDATING só é adotado se o arquivo gerenciado publicado tiver tamanho correspondente e estrutura MP4 válida. Cancelamento deixa de ser aceito nesse curto estado final para evitar corrida com a publicação. Não há novos serviços ou dependências. A validação usa exclusivamente mídia sintética local; integração Twitch real permanece pendente.
