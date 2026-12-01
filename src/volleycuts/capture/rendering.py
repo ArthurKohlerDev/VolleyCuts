@@ -132,7 +132,9 @@ class LocalClipService:
         try:
             with managed_directories(self.root):
                 for entry in (self.root / "temp").iterdir():
-                    if re.fullmatch(r"[0-9a-f]{32}\.part", entry.name):
+                    if re.fullmatch(r"[0-9a-f]{32}\.part", entry.name) and self.jobs.get(
+                        entry.stem
+                    ):
                         remove_temporary(entry)
         except OSError:
             raise RenderError("storage_recovery_failed") from None

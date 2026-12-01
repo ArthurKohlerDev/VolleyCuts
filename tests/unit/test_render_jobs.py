@@ -226,3 +226,37 @@ def test_migration_seven_preserves_official_clip_data(tmp_path):
         "existing-official-id",
     )
     assert row["relative_path"] == "originals/existing.mp4"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="managed cleanup uses Windows handles")
+def test_local_recovery_preserves_official_download_temporary(tmp_path):
+    database = initialize_database(tmp_path)
+    clips = ClipRepository(database)
+    local = LocalClipService(None, clips, tmp_path)
+    job = local.jobs.enqueue(
+        request_key="local-interrupted",
+        mode="LAST_SECONDS",
+        state="RENDERING",
+        reservation_token="local-test-lease",
+        window={
+            "broadcaster_id": "b",
+            "stream_id": "s",
+            "epoch": "a" * 32,
+            "timeline_group": "g",
+            "start_pts": 0.0,
+            "end_pts": 5.0,
+            "event_pts": None,
+            "segments": [{"id": 1}],
+        },
+    )
+    official_id = "b" * 32
+    with managed_directories(local.root):
+        local_part = local.root / "temp" / (job["id"] + ".part")
+        official_part = local.root / "temp" / (official_id + ".part")
+        local_part.write_bytes(b"incomplete-local-output")
+        official_part.write_bytes(b"official-download-in-progress")
+
+    local._recover_temporary_files()
+
+    assert not local_part.exists()
+    assert official_part.read_bytes() == b"official-download-in-progress"
