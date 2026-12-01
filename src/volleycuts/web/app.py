@@ -1,15 +1,22 @@
 """Local HTTP presentation layer."""
 
 import logging
+
+from starlette.requests import Request as StarletteRequest
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
 from volleycuts.core.config import Settings, load_settings
 from volleycuts.core.logging import configure_logging
 from volleycuts.storage.database import initialize_database
+from volleycuts.storage.credentials import DPAPIStore
+from volleycuts.twitch.client import TwitchClient
+from volleycuts.twitch.session import AuthSession
+from volleycuts.web.auth import router_for
 
 
 class SafeFastAPI(FastAPI):
@@ -40,14 +47,19 @@ class SafeFastAPI(FastAPI):
                 await response(scope, receive, send)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, auth_session: AuthSession | None = None
+) -> FastAPI:
     config = settings if settings is not None else load_settings()
+    redirect = f"http://localhost:{config.port}/api/v1/twitch/auth/callback"
+    session = auth_session or AuthSession(DPAPIStore(config.data_dir), TwitchClient(), redirect)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         try:
             configure_logging(config.log_dir, config.log_level)
             initialize_database(config.data_dir)
+            await session.start()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -57,9 +69,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception:
             raise RuntimeError("Application shutdown failed") from None
         finally:
-            logging.getLogger("volleycuts.web").info("Application stopped")
+            try:
+                await session.close()
+            except Exception:
+                raise RuntimeError("Application shutdown failed") from None
+            finally:
+                logging.getLogger("volleycuts.web").info("Application stopped")
 
     app = SafeFastAPI(title=config.name, version=config.version, lifespan=lifespan)
+    app.include_router(router_for(session, config.port))
+
+    @app.middleware("http")
+    async def local_security(request: StarletteRequest, call_next):
+        path = request.url.path
+        if path == "/" or path.startswith("/api/v1/twitch/"):
+            expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
+            hosts = request.headers.getlist("host")
+            origin = request.headers.get("origin")
+            callback_host = "localhost" if config.port == 80 else f"localhost:{config.port}"
+            valid_hosts = {expected}
+            if path == "/api/v1/twitch/auth/callback" and request.method == "GET":
+                valid_hosts.add(callback_host)
+            if (
+                len(hosts) != 1
+                or hosts[0] not in valid_hosts
+                or (origin is not None and origin != f"http://{expected}")
+            ):
+                return JSONResponse(
+                    status_code=403, content={"detail": "Requisição não autorizada"}
+                )
+            if request.method not in {"GET", "HEAD"}:
+                if (
+                    origin != f"http://{expected}"
+                    or request.headers.get("content-type", "").split(";")[0].strip().lower()
+                    != "application/json"
+                ):
+                    return JSONResponse(
+                        status_code=403, content={"detail": "Requisição não autorizada"}
+                    )
+        response = await call_next(request)
+        if path == "/" or path.startswith("/api/v1/twitch/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Validation errors can otherwise echo credential-like input in the response.
+        return JSONResponse(status_code=422, content={"detail": "Requisição inválida"})
 
     @app.exception_handler(Exception)
     async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:

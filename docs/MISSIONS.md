@@ -1,6 +1,6 @@
 # Missões e critérios de aceite
 
-A Missão 01 está **em revisão**; as demais estão **não iniciadas**. Antes de cada missão o mantenedor aprova o prompt específico e os critérios. Cada PR deve ter testes, roteiro manual, evidência e versão; não avançar sem homologação e merge.
+As Missões 01 e 02 estão **em revisão**, em PRs encadeados; as demais estão **não iniciadas**. A Missão 02 foi excepcionalmente iniciada antes do merge da 01 por autorização explícita; homologação e integração permanecem sequenciais. Antes de cada missão o mantenedor aprova o prompt específico e os critérios. Cada PR deve ter testes, roteiro manual, evidência e versão; não avançar sem homologação e merge.
 
 | ID | Escopo | Aceite mínimo |
 |---|---|---|

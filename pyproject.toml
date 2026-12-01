@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "volleycuts"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local foundation for VolleyCuts"
 requires-python = ">=3.12,<3.13"
-dependencies = ["fastapi==0.115.12", "uvicorn==0.34.2"]
+dependencies = ["fastapi==0.115.12", "uvicorn==0.34.2", "httpx==0.28.1"]
 
 [project.optional-dependencies]
-dev = ["pytest==8.3.5", "httpx==0.28.1", "ruff==0.11.10"]
+dev = ["pytest==8.3.5", "ruff==0.11.10"]
 
 [project.scripts]
 volleycuts = "volleycuts.__main__:main"

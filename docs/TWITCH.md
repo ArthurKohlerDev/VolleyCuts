@@ -31,3 +31,11 @@ Criação oficial pode publicar na Twitch; exige opt-in independente da aprovaç
 
 ## Resiliência
 Respeitar cabeçalhos de rate limit, 429, backoff com jitter; 401 renovar quando cabível, 403 explicar permissão/restrição, 404 tratar recurso ausente. Não repetir POST de resultado incerto sem reconciliação. Redigir tokens e URLs temporárias. Testes com mocks antes de teste real consentido; não publicar clip de teste sem autorização. Streamlink recebe mídia separadamente da Helix; respeitar termos e restrições de acesso.
+
+## Implementação em revisão — Missão 02
+
+A versão 0.2.0 implementa cliente público com PKCE S256, sem client secret e sem escopos adicionais para os dados básicos de [Get Users](https://dev.twitch.tv/docs/api/reference/users#get-users). A autorização inclui `scope` vazio; sua aceitação pela Twitch ainda precisa de homologação em conta pessoal. O callback registrado é `http://localhost:8000/api/v1/twitch/auth/callback` por padrão, conforme o uso de localhost nos [exemplos oficiais de PKCE](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/). O servidor continua escutando apenas em `127.0.0.1`. Consulte o README para registro e teste manual.
+
+A sessão é validada ao iniciar e a cada 55 minutos, conforme o requisito de [validação horária](https://dev.twitch.tv/docs/authentication/validate-tokens/). Tokens e metadados ficam em arquivo protegido pelo DPAPI do usuário Windows; um bloqueio por diretório impede múltiplas instâncias de renovar o mesmo token simultaneamente. Um 401 com token ainda não vencido encerra a sessão; para um token vencido, a aplicação tenta uma renovação e grava o novo par antes de prosseguir. Resultado de renovação incerto exige nova autorização. Uma falha de rede na validação mantém os dados protegidos e indica indisponibilidade. A desconexão remove a cópia local e tenta [revogar](https://dev.twitch.tv/docs/authentication/revoke-tokens/) o token.
+
+O callback responde com redirecionamento para URL limpa, `no-store` e `no-referrer`; não inclui recursos externos. Navegadores ou componentes externos ainda podem registrar o URL temporário com o código de autorização. A integração com Twitch real não foi testada neste ambiente.

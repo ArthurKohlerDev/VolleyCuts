@@ -236,3 +236,9 @@ logs/
 *.mkv
 *.wav
 *.mp3
+
+# Encrypted local credentials and staging files
+*.dpapi
+*.dpapi.tmp
+twitch-credentials.tmp
+twitch-credentials.lock
