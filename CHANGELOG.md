@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 — em desenvolvimento
+
+- Motor visual opcional, extração por PTS reais, OCR Tesseract local e regiões normalizadas.
+- Perfis separados para Just Volleyball não calibrado e placar sintético.
+- Confirmação temporal de SCORE_CHANGED e VISUAL_MARKER, sem cortes automáticos.
+- Migração SQLite 8 para perfis, eventos com retenção limitada e watermark.
+- API local e ferramenta provisória de prévia/calibração; homologação integrada em andamento.
+
 ## 0.5.0 — em revisão
 
 - Missão 05.3: extração MP4 por últimos segundos ou pré/pós-evento, fila persistente limitada, cancelamento e biblioteca unificada.

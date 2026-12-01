@@ -38,13 +38,17 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
         from volleycuts.web.monitor import MONITOR_UI
         from volleycuts.web.clips_ui import CLIPS_UI
         from volleycuts.web.capture_ui import CAPTURE_UI
+        from volleycuts.web.vision_ui import VISION_UI
 
         return HTMLResponse(
             PAGE.replace(
-                "</html>", MONITOR_UI.replace("</html>", CLIPS_UI.replace("</html>", CAPTURE_UI))
+                "</html>",
+                MONITOR_UI.replace(
+                    "</html>", CLIPS_UI.replace("</html>", CAPTURE_UI.replace("</html>", VISION_UI))
+                ),
             ),
             headers={
-                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; img-src https:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
             },
         )
 

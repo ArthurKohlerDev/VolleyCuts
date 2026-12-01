@@ -71,3 +71,10 @@ O renderizador recodifica somente a janela selecionada para H.264/AAC, usando FF
 Metadados validados são persistidos em VALIDATING antes do rename. Após reinício, RENDERING falha sem replay; VALIDATING só é adotado se o arquivo gerenciado publicado tiver tamanho correspondente e estrutura MP4 válida. Cancelamento deixa de ser aceito nesse curto estado final para evitar corrida com a publicação. Não há novos serviços ou dependências. A validação usa exclusivamente mídia sintética local; integração Twitch real permanece pendente.
 
 A proteção de pós-evento não depende do worker de renderização: o registro de cada segmento associa a mídia aos jobs locais pendentes na mesma transação SQLite, antes da retenção. A inserção do job também alcança os segmentos chegados desde a reserva inicial; lacunas são recusadas. Ao atingir o orçamento global das reservas, o job pendente falha explicitamente e libera sua reserva, preservando a captura.
+
+
+## D20 — Visão local e isolamento do OCR (2026-12-01)
+
+A Missão 06 autoriza dependências locais OpenCV/NumPy/Tesseract e a versão 0.6.0. Foram selecionados os wheels estáveis verificados de OpenCV headless 5.1.0.95, NumPy 2.5.5 e tesserocr 2.13.0, cujo engine Windows é Tesseract 5.5.4. Optou-se pelo binding com runtime incluído para evitar instalação global ou um instalador externo do OCR; o modelo oficial é baixado separadamente com commit e SHA-256 fixados. OCR executa em subprocesso persistente sob ProcessTree, com um thread nativo, limites de protocolo e timeout; não importa as bibliotecas nativas durante a inicialização desativada da aplicação.
+
+FFprobe fornece PTS e índices reais; FFmpeg extrai somente frames amostrados de um segmento reservado. Filas limitadas descartam o material antigo quando há atraso. Detectores ficam independentes da interface e do motor de pontuação futuro. Just Volleyball inicia sem ROI; somente o perfil sintético recebe coordenadas conhecidas. A migração 8 persiste eventos/perfis/progresso sem armazenar frames; SCORE_CHANGED e VISUAL_MARKER são os únicos eventos implementados neste marco. Não existe criação automática de cortes.
