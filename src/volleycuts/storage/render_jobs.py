@@ -121,6 +121,44 @@ class RenderJobRepository:
                 ),
             )
             db.execute("UPDATE clips SET state=? WHERE id=?", (state, identifier))
+            # Catch up media indexed between the initial lease and job insertion.
+            # Future arrivals are pinned atomically by CaptureStore.record.
+            leased = db.execute(
+                """SELECT s.sequence,s.video_end FROM capture_reservation_segments rs
+                JOIN capture_segments s ON s.id=rs.segment_id WHERE rs.token=?
+                ORDER BY s.sequence DESC LIMIT 1""",
+                (reservation_token,),
+            ).fetchone()
+            if leased and leased["video_end"] < window["end_pts"]:
+                extra = db.execute(
+                    """SELECT id,sequence,duration FROM capture_segments
+                    WHERE epoch=? AND timeline_group=? AND stream_id=? AND broadcaster_id=?
+                    AND sequence>? AND video_start<? AND retention_state='ACTIVE'
+                    ORDER BY sequence""",
+                    (
+                        window["epoch"],
+                        window["timeline_group"],
+                        window["stream_id"],
+                        window["broadcaster_id"],
+                        leased["sequence"],
+                        window["end_pts"],
+                    ),
+                ).fetchall()
+                previous = leased["sequence"]
+                for segment in extra:
+                    if segment["sequence"] != previous + 1:
+                        raise RenderJobError("window_unavailable")
+                    db.execute(
+                        "INSERT OR IGNORE INTO capture_reservation_segments(token,segment_id) VALUES(?,?)",
+                        (reservation_token, segment["id"]),
+                    )
+                    previous = segment["sequence"]
+                reserved = db.execute(
+                    """SELECT COALESCE(SUM(s.duration),0) FROM capture_reservation_segments rs
+                    JOIN capture_segments s ON s.id=rs.segment_id"""
+                ).fetchone()[0]
+                if reserved > 360:
+                    raise RenderJobError("reservation_capacity")
             db.commit()
             return self.get(identifier)
 

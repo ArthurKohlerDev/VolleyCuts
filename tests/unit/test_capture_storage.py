@@ -13,6 +13,7 @@ from volleycuts.capture.timeline import TimelineError
 from volleycuts.clips.winfiles import managed_capture_epoch, managed_directories, remove_temporary
 from volleycuts.storage.capture import CaptureStorageError, CaptureStore
 from volleycuts.storage.database import initialize_database
+from volleycuts.storage.render_jobs import RenderJobRepository
 
 
 def make_store(tmp_path):
@@ -460,3 +461,43 @@ def test_failed_physical_delete_keeps_database_record(tmp_path):
         store.retain(max_seconds=1, max_bytes=1000, remove=fail)
     assert store.segments()[0]["retention_state"] == "ACTIVE"
     assert store.summary()["segments"] == 1
+
+
+def test_queued_event_pins_new_media_before_retention_can_claim_it(tmp_path):
+    store, database = make_store(tmp_path)
+    root, epoch = tmp_path / "capture", "8" * 32
+    with managed_directories(root):
+        pass
+    for sequence in range(7):
+        add_segment(store, root, epoch, sequence, sequence * 2)
+    reservation = store.reserve_window(epoch=epoch, start=0, end=20, allow_partial_end=True)
+    # Arrival in the gap between initial lease creation and job insertion.
+    add_segment(store, root, epoch, 7, 14)
+    jobs = RenderJobRepository(database, tmp_path / "clips")
+    jobs.enqueue(
+        request_key="queued-event",
+        mode="EVENT",
+        state="WAITING_MEDIA",
+        reservation_token=reservation["token"],
+        window={
+            "broadcaster_id": "broadcaster-1",
+            "stream_id": "stream-1",
+            "epoch": epoch,
+            "timeline_group": epoch,
+            "start_pts": 0.0,
+            "end_pts": 20.0,
+            "event_pts": 13.0,
+            "segments": reservation["segments"],
+        },
+    )
+    # No render consumer or polling task is running. Registration itself must
+    # protect the arriving post-event row from the immediately following retention.
+    assert store.summary()["reserved_segments"] == 8
+    assert store.claim_oldest_eligible() is None
+    add_segment(store, root, epoch, 8, 16)
+    add_segment(store, root, epoch, 9, 18)
+    assert store.summary()["reserved_segments"] == 10
+    assert store.claim_oldest_eligible() is None
+    # A later row outside the requested window remains eligible.
+    outside = add_segment(store, root, epoch, 10, 20)
+    assert store.claim_oldest_eligible()["id"] == outside["id"]

@@ -289,6 +289,55 @@ class CaptureStore:
                     channels,
                 ),
             )
+            segment_id = cursor.lastrowid
+            # Pin arriving event media before retention can claim the new row,
+            # including while its consumer is still behind another render.
+            waiting = db.execute(
+                """SELECT j.id,j.reservation_token FROM local_render_jobs j
+                JOIN capture_reservations c ON c.token=j.reservation_token
+                WHERE j.state IN ('WAITING_MEDIA','RESERVED') AND j.cancel_requested=0
+                AND j.epoch=? AND j.timeline_group=? AND j.stream_id=? AND j.broadcaster_id=?
+                AND j.start_pts<? AND j.end_pts>? AND c.expires_at>?
+                AND c.owner_instance_id=? AND (
+                    SELECT MAX(s.sequence) FROM capture_reservation_segments rs
+                    JOIN capture_segments s ON s.id=rs.segment_id
+                    WHERE rs.token=c.token)=?""",
+                (
+                    epoch,
+                    group,
+                    stream_id,
+                    broadcaster_id,
+                    video_end,
+                    video_start,
+                    now,
+                    self.owner_instance_id,
+                    sequence - 1,
+                ),
+            ).fetchall()
+            for job in waiting:
+                reserved = db.execute(
+                    """SELECT COALESCE(SUM(s.duration),0) FROM capture_reservation_segments rs
+                    JOIN capture_segments s ON s.id=rs.segment_id"""
+                ).fetchone()[0]
+                if reserved + duration > 360:
+                    db.execute(
+                        """UPDATE local_render_jobs SET state='FAILED',
+                        error_category='reservation_capacity',updated_at=? WHERE id=?""",
+                        (now, job["id"]),
+                    )
+                    db.execute(
+                        "UPDATE clips SET state='FAILED',error_category='reservation_capacity' WHERE id=?",
+                        (job["id"],),
+                    )
+                    db.execute(
+                        "DELETE FROM capture_reservations WHERE token=?",
+                        (job["reservation_token"],),
+                    )
+                else:
+                    db.execute(
+                        "INSERT OR IGNORE INTO capture_reservation_segments(token,segment_id) VALUES(?,?)",
+                        (job["reservation_token"], segment_id),
+                    )
             # Keep epoch state even after retention removes older segment rows.
             db.execute(
                 """INSERT INTO capture_epochs(epoch,stream_id,broadcaster_id,last_sequence,
@@ -317,7 +366,7 @@ class CaptureStore:
             )
             db.commit()
             return {
-                "id": cursor.lastrowid,
+                "id": segment_id,
                 "inserted": bool(cursor.rowcount),
                 "timeline_status": status,
                 "timeline_group": group,
