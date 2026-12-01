@@ -20,6 +20,7 @@ class ConfigInput(BaseModel):
     auto_download: bool = True
     directory: str = Field(default="", max_length=1000)
     storage_limit: int = Field(default=5368709120, ge=64, le=1099511627776)
+    request_ttl_seconds: int = Field(default=30, ge=1, le=30)
 
 
 class CreateInput(BaseModel):
@@ -65,6 +66,7 @@ def router_for_clips(manager):
                 auto_download=body.auto_download,
                 directory=body.directory,
                 storage_limit=body.storage_limit,
+                request_ttl_seconds=body.request_ttl_seconds,
             )
             return {"config": manager.repo.config()}
         except (ClipError, UnsafePathError, OSError):

@@ -4,7 +4,7 @@ import asyncio
 import math
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from volleycuts.clips.download import (
@@ -103,6 +103,7 @@ class ClipManager:
             raise ClipError("Autorize as permissões de clipes primeiro")
 
     async def request(self, request_key: str, duration: float | None, title: str) -> dict:
+        received_at = utc_now()
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_key):
             raise ClipError("Identificador de solicitação inválido")
         if not isinstance(title, str) or len(title) > 140 or any(ord(c) < 32 for c in title):
@@ -155,6 +156,8 @@ class ClipManager:
                     storage_root=str(root),
                     storage_limit=config["storage_limit"],
                     auto_download=bool(config["auto_download"]),
+                    request_ttl_seconds=config["request_ttl_seconds"],
+                    requested_at=received_at,
                 )
             except (ClipStoreError, DownloadError, OSError):
                 raise ClipError("Não foi possível enfileirar o clipe") from None
@@ -200,6 +203,20 @@ class ClipManager:
     async def _process(self, item: dict):
         identifier = item["id"]
         if item["state"] == "REQUESTED":
+            try:
+                requested_at = datetime.fromisoformat(item["requested_at"])
+                ttl = item["request_ttl_seconds"]
+                now = datetime.now(timezone.utc)
+                if requested_at.tzinfo is None or not 1 <= ttl <= 30:
+                    raise ValueError
+                deadline = requested_at + timedelta(seconds=ttl)
+                if now < requested_at or now >= deadline:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                self.repo.transition(
+                    identifier, "FAILED", expected=("REQUESTED",), error_category="request_expired"
+                )
+                return
             config = self.repo.config()
             current = self.monitor.repo.config()
             if (
@@ -230,6 +247,8 @@ class ClipManager:
                     broadcaster_id=item["broadcaster_id"],
                     duration=item["requested_duration"],
                     title=item["requested_title"],
+                    requested_at=requested_at,
+                    deadline=deadline,
                 )
                 clip_id = data["data"][0]["id"]
                 if not isinstance(clip_id, str) or not re.fullmatch(
@@ -246,6 +265,7 @@ class ClipManager:
                     "not_found",
                     "unauthorized",
                     "rate_limited",
+                    "request_expired",
                 }
                 self.repo.transition(
                     identifier,
@@ -273,7 +293,16 @@ class ClipManager:
             )
             return
         if not item["metadata_ready"]:
-            started = datetime.fromisoformat(item["last_attempt_at"])
+            if not item["last_attempt_at"]:
+                started = datetime.now(timezone.utc)
+                self.repo.transition(
+                    identifier,
+                    "WAITING_TWITCH",
+                    expected=("WAITING_TWITCH",),
+                    last_attempt_at=started.isoformat(),
+                )
+            else:
+                started = datetime.fromisoformat(item["last_attempt_at"])
             while True:
                 try:
                     data = await self.auth.get_authenticated(

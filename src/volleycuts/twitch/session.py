@@ -7,6 +7,7 @@ import hmac
 import re
 import secrets
 import time
+from datetime import datetime, timezone
 from urllib.parse import urlencode, urlsplit
 
 from volleycuts.storage.credentials import CredentialStore, StorageError
@@ -454,7 +455,15 @@ class AuthSession:
                     self._failure(exc)
                 raise
 
-    async def create_clip(self, *, broadcaster_id: str, duration: float, title: str) -> dict:
+    async def create_clip(
+        self,
+        *,
+        broadcaster_id: str,
+        duration: float,
+        title: str,
+        requested_at: datetime,
+        deadline: datetime,
+    ) -> dict:
         """A fixed endpoint only; retry solely after a definite unauthorized response."""
         async with self.lock:
             if time.monotonic() < self.rate_limit_until:
@@ -466,6 +475,8 @@ class AuthSession:
             ):
                 raise TwitchError("forbidden")
             record = self.credentials
+            if not requested_at <= datetime.now(timezone.utc) < deadline:
+                raise TwitchError("request_expired")
             try:
                 return await self.client.create_clip(
                     record["client_id"],
@@ -487,6 +498,8 @@ class AuthSession:
             ):
                 raise TwitchError("forbidden")
             record = self.credentials
+            if not requested_at <= datetime.now(timezone.utc) < deadline:
+                raise TwitchError("request_expired")
             try:
                 return await self.client.create_clip(
                     record["client_id"],

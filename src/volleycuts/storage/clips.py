@@ -39,12 +39,20 @@ class ClipRepository:
         auto_download: bool,
         directory: str,
         storage_limit: int,
+        request_ttl_seconds: int = 30,
     ) -> None:
         with closing(self._connect()) as db, db:
             db.execute(
                 """UPDATE clip_config SET enabled=?, duration=?, auto_download=?,
-                directory=?, storage_limit=? WHERE id=1""",
-                (int(enabled), duration, int(auto_download), directory, storage_limit),
+                directory=?, storage_limit=?, request_ttl_seconds=? WHERE id=1""",
+                (
+                    int(enabled),
+                    duration,
+                    int(auto_download),
+                    directory,
+                    storage_limit,
+                    request_ttl_seconds,
+                ),
             )
 
     def enqueue(
@@ -59,6 +67,8 @@ class ClipRepository:
         storage_root: str,
         storage_limit: int,
         auto_download: bool,
+        request_ttl_seconds: int = 30,
+        requested_at: str | None = None,
         queue_limit: int = 20,
     ) -> dict:
         with closing(self._connect()) as db, db:
@@ -76,7 +86,8 @@ class ClipRepository:
                     raise ClipStoreError("idempotency_conflict")
                 return dict(existing)
             queued = db.execute(
-                "SELECT COUNT(*) FROM clips WHERE state IN ('REQUESTED','CREATING','WAITING_TWITCH','DOWNLOADING')"
+                """SELECT COUNT(*) FROM clips WHERE state IN ('REQUESTED','CREATING','DOWNLOADING')
+                OR (state='WAITING_TWITCH' AND (metadata_ready=0 OR download_requested=1))"""
             ).fetchone()[0]
             if queued >= queue_limit:
                 raise ClipStoreError("queue_full")
@@ -90,8 +101,8 @@ class ClipRepository:
             identifier = uuid.uuid4().hex
             db.execute(
                 """INSERT INTO clips(id,request_key,broadcaster_id,stream_id,session_id,title,requested_title,
-                requested_duration,origin,requested_at,state,storage_root,storage_limit,download_requested)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                requested_duration,origin,requested_at,state,storage_root,storage_limit,download_requested,request_ttl_seconds)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     identifier,
                     request_key,
@@ -102,11 +113,12 @@ class ClipRepository:
                     title,
                     duration,
                     "manual",
-                    utc_now(),
+                    requested_at or utc_now(),
                     "REQUESTED",
                     storage_root,
                     storage_limit,
                     int(auto_download),
+                    request_ttl_seconds,
                 ),
             )
             return dict(db.execute("SELECT * FROM clips WHERE id=?", (identifier,)).fetchone())
@@ -176,10 +188,19 @@ class ClipRepository:
 
     def request_download(self, clip_id: str) -> bool:
         with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            queued = db.execute(
+                """SELECT COUNT(*) FROM clips WHERE state IN ('REQUESTED','CREATING','DOWNLOADING')
+                OR (state='WAITING_TWITCH' AND (metadata_ready=0 OR download_requested=1))"""
+            ).fetchone()[0]
+            if queued >= 20:
+                return False
             return (
                 db.execute(
-                    """UPDATE clips SET state='WAITING_TWITCH',download_requested=1,error_category=NULL
-                WHERE id=? AND twitch_id IS NOT NULL AND state IN ('FAILED','WAITING_TWITCH')""",
+                    """UPDATE clips SET state='WAITING_TWITCH',download_requested=1,
+                    error_category=NULL,last_attempt_at=NULL
+                WHERE id=? AND twitch_id IS NOT NULL AND
+                (state='FAILED' OR (state='WAITING_TWITCH' AND metadata_ready=1 AND download_requested=0))""",
                     (clip_id,),
                 ).rowcount
                 == 1

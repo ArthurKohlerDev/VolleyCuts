@@ -1,6 +1,8 @@
 import asyncio
 import json
+import sqlite3
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +14,16 @@ from volleycuts.storage.clips import ClipRepository
 from volleycuts.storage.database import initialize_database
 from volleycuts.storage.monitor import MonitorRepository
 from volleycuts.twitch.client import TwitchError
+from volleycuts.twitch.session import AuthSession
 from volleycuts.web.app import create_app
+
+
+def modify_clip(repo, clip_id, **values):
+    with sqlite3.connect(repo.path) as db:
+        db.execute(
+            "UPDATE clips SET " + ",".join(f"{key}=?" for key in values) + " WHERE id=?",
+            (*values.values(), clip_id),
+        )
 
 
 class Auth:
@@ -189,6 +200,221 @@ def test_recovery_preserves_id_and_never_replays_create(tmp_path):
         assert auth.calls == 0
 
     asyncio.run(run())
+
+
+def test_old_inflight_with_official_id_recovers_without_duplicate_post(tmp_path):
+    manager, repo, auth, _ = setup(tmp_path)
+    configure(repo)
+    row = asyncio.run(manager.request("known-id", 30, "title"))
+    old = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    modify_clip(
+        repo,
+        row["id"],
+        requested_at=old,
+        state="CREATING",
+        twitch_id="testclip",
+        last_attempt_at=old,
+    )
+    manager._recover()
+    recovered = repo.get(row["id"])
+    assert recovered["state"] == "WAITING_TWITCH"
+    asyncio.run(manager._process(recovered))
+    assert repo.get(row["id"])["state"] == "READY" and auth.calls == 0
+
+
+def test_expired_request_and_restart_never_send_post(tmp_path):
+    manager, repo, auth, _ = setup(tmp_path)
+    configure(repo)
+    row = asyncio.run(manager.request("old", 30, "title"))
+    modify_clip(
+        repo,
+        row["id"],
+        requested_at=(datetime.now(timezone.utc) - timedelta(seconds=31)).isoformat(),
+    )
+    manager._recover()
+    asyncio.run(manager._process(repo.get(row["id"])))
+    assert repo.get(row["id"])["error_category"] == "request_expired"
+    assert repo.get(row["id"])["state"] == "FAILED" and auth.calls == 0
+
+
+def test_deadline_checked_after_waiting_for_auth_lock():
+    class Client:
+        calls = 0
+
+        async def create_clip(self, *args, **kwargs):
+            self.calls += 1
+
+    client = Client()
+    session = AuthSession(None, client, "http://localhost:8000/callback")
+    session.state = "connected"
+    session.credentials = {"client_id": "fictional", "access_token": "fictional"}
+    session.account = {"id": "11", "scopes": ["clips:edit"]}
+
+    async def run():
+        now = datetime.now(timezone.utc)
+        async with session.lock:
+            task = asyncio.create_task(
+                session.create_clip(
+                    broadcaster_id="11",
+                    duration=30,
+                    title="",
+                    requested_at=now,
+                    deadline=now + timedelta(milliseconds=30),
+                )
+            )
+            await asyncio.sleep(0.06)
+        with pytest.raises(TwitchError) as exc:
+            await task
+        assert exc.value.kind == "request_expired"
+
+    asyncio.run(run())
+    assert client.calls == 0
+
+
+def test_deadline_rechecked_after_401_refresh():
+    class Client:
+        calls = 0
+
+        async def create_clip(self, *args, **kwargs):
+            self.calls += 1
+            raise TwitchError("unauthorized")
+
+    client = Client()
+    session = AuthSession(None, client, "http://localhost:8000/callback")
+    session.state = "connected"
+    session.credentials = {"client_id": "fictional", "access_token": "fictional"}
+    session.account = {"id": "11", "scopes": ["clips:edit"]}
+
+    async def refresh(record):
+        await asyncio.sleep(0.06)
+
+    session._refresh_locked = refresh
+
+    async def run():
+        now = datetime.now(timezone.utc)
+        with pytest.raises(TwitchError) as exc:
+            await session.create_clip(
+                broadcaster_id="11",
+                duration=30,
+                title="",
+                requested_at=now,
+                deadline=now + timedelta(milliseconds=30),
+            )
+        assert exc.value.kind == "request_expired"
+
+    asyncio.run(run())
+    assert client.calls == 1
+
+
+def test_configured_deadline_is_snapshotted(tmp_path):
+    manager, repo, auth, _ = setup(tmp_path)
+    repo.update_config(
+        enabled=True,
+        duration=30,
+        auto_download=True,
+        directory="",
+        storage_limit=100000,
+        request_ttl_seconds=5,
+    )
+    row = asyncio.run(manager.request("short", 30, "title"))
+    configure(repo)
+    modify_clip(
+        repo,
+        row["id"],
+        requested_at=(datetime.now(timezone.utc) - timedelta(seconds=6)).isoformat(),
+    )
+    asyncio.run(manager._process(repo.get(row["id"])))
+    assert repo.get(row["id"])["error_category"] == "request_expired"
+    assert auth.calls == 0
+
+
+def test_manual_download_frees_queue_and_recovers_official_id(tmp_path):
+    manager, repo, auth, _ = setup(tmp_path)
+    configure(repo, auto=False)
+    row = asyncio.run(manager.request("manual", 30, "title"))
+    asyncio.run(manager._process(row))
+    item = repo.get(row["id"])
+    assert item["state"] == "WAITING_TWITCH" and item["metadata_ready"] == 1
+    assert item["download_requested"] == 0 and repo.pending() is None
+    # The repository must not count any number of manually parked records.
+    with sqlite3.connect(repo.path) as db:
+        for n in range(20):
+            db.execute(
+                """INSERT INTO clips(id,request_key,twitch_id,broadcaster_id,title,
+                requested_title,requested_duration,origin,requested_at,state,storage_root,
+                storage_limit,download_requested,metadata_ready) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,1)""",
+                (
+                    f"{n + 1:032x}",
+                    f"parked{n}",
+                    f"remote{n}",
+                    "11",
+                    "",
+                    "",
+                    30,
+                    "manual",
+                    "2000-01-01T00:00:00+00:00",
+                    "WAITING_TWITCH",
+                    str(tmp_path),
+                    100000,
+                ),
+            )
+        db.execute(
+            "UPDATE clips SET requested_at='2000-01-01T00:00:00+00:00' WHERE id=?", (row["id"],)
+        )
+    new = asyncio.run(manager.request("next", 30, "title"))
+    assert new["state"] == "REQUESTED"
+    assert repo.request_download(row["id"])
+    manager._recover()
+    asyncio.run(manager._process(repo.get(row["id"])))
+    assert repo.get(row["id"])["state"] == "READY" and auth.calls == 1
+
+
+def test_retry_after_twitch_timeout_restarts_poll_without_post(tmp_path, monkeypatch):
+    manager, repo, auth, _ = setup(tmp_path)
+    configure(repo)
+    row = asyncio.run(manager.request("timeout", 30, "title"))
+    original_get = auth.get_authenticated
+    checks = 0
+
+    async def unavailable(path, *, params=None):
+        nonlocal checks
+        if path == "/helix/clips":
+            checks += 1
+            if checks <= 2:
+                return {"data": []}
+        return await original_get(path, params=params)
+
+    async def no_wait(_):
+        pass
+
+    auth.get_authenticated = unavailable
+    monkeypatch.setattr("asyncio.sleep", no_wait)
+    repo.transition(
+        row["id"],
+        "WAITING_TWITCH",
+        expected=("REQUESTED",),
+        twitch_id="testclip",
+        last_attempt_at=(datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat(),
+    )
+    asyncio.run(manager._process(repo.get(row["id"])))
+    assert repo.get(row["id"])["error_category"] == "twitch_timeout"
+    assert repo.request_download(row["id"])
+    asyncio.run(manager._process(repo.get(row["id"])))
+    assert checks == 3 and repo.get(row["id"])["state"] == "READY" and auth.calls == 0
+
+
+def test_migration_3_preserves_existing_records(tmp_path):
+    manager, repo, _, _ = setup(tmp_path)
+    configure(repo, auto=False)
+    row = asyncio.run(manager.request("preserved", 30, "title"))
+    with sqlite3.connect(repo.path) as db:
+        db.execute("ALTER TABLE clips DROP COLUMN request_ttl_seconds")
+        db.execute("ALTER TABLE clip_config DROP COLUMN request_ttl_seconds")
+        db.execute("PRAGMA user_version=2")
+    initialize_database(tmp_path)
+    assert repo.get(row["id"])["title"] == "title"
+    assert repo.get(row["id"])["request_ttl_seconds"] == 30
+    assert repo.config()["enabled"] == 1 and repo.config()["request_ttl_seconds"] == 30
 
 
 def test_destination_policy_blocks_untrusted_urls():

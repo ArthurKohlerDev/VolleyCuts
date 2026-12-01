@@ -51,4 +51,17 @@ def initialize_database(data_dir: Path) -> Path:
                     )""")
                     connection.execute("INSERT OR IGNORE INTO clip_config(id) VALUES(1)")
                     connection.execute("PRAGMA user_version = 2")
+            version = 2
+        if version == 2:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 2:
+                    connection.execute(
+                        "ALTER TABLE clip_config ADD COLUMN request_ttl_seconds INTEGER NOT NULL DEFAULT 30"
+                    )
+                    connection.execute(
+                        "ALTER TABLE clips ADD COLUMN request_ttl_seconds INTEGER NOT NULL DEFAULT 30"
+                    )
+                    connection.execute("PRAGMA user_version = 3")
     return path
