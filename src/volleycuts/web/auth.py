@@ -30,13 +30,15 @@ class ConnectInput(BaseModel):
     client_id: str = Field(min_length=1, max_length=128)
 
 
-def router_for(session: AuthSession, port: int) -> APIRouter:
+def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter:
     router = APIRouter()
 
     @router.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def page():
+        from volleycuts.web.monitor import MONITOR_UI
+
         return HTMLResponse(
-            PAGE,
+            PAGE.replace("</html>", MONITOR_UI),
             headers={
                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; img-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
             },
@@ -80,6 +82,8 @@ def router_for(session: AuthSession, port: int) -> APIRouter:
     @router.post("/api/v1/twitch/auth/disconnect")
     async def disconnect():
         try:
+            if on_disconnect is not None:
+                await on_disconnect()
             return {"revoked": await session.disconnect()}
         except AuthError as exc:
             return JSONResponse(status_code=503, content={"detail": str(exc)})

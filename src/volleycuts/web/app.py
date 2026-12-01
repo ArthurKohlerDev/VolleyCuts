@@ -13,10 +13,13 @@ from starlette.types import Receive, Scope, Send
 from volleycuts.core.config import Settings, load_settings
 from volleycuts.core.logging import configure_logging
 from volleycuts.storage.database import initialize_database
+from volleycuts.storage.monitor import MonitorRepository
 from volleycuts.storage.credentials import DPAPIStore
 from volleycuts.twitch.client import TwitchClient
 from volleycuts.twitch.session import AuthSession
+from volleycuts.twitch.monitor import MonitorSupervisor
 from volleycuts.web.auth import router_for
+from volleycuts.web.monitor import monitor_router
 
 
 class SafeFastAPI(FastAPI):
@@ -53,6 +56,9 @@ def create_app(
     config = settings if settings is not None else load_settings()
     redirect = f"http://localhost:{config.port}/api/v1/twitch/auth/callback"
     session = auth_session or AuthSession(DPAPIStore(config.data_dir), TwitchClient(), redirect)
+    supervisor = MonitorSupervisor(
+        MonitorRepository(config.data_dir / "volleycuts.sqlite3"), session
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -60,6 +66,7 @@ def create_app(
             configure_logging(config.log_dir, config.log_level)
             initialize_database(config.data_dir)
             await session.start()
+            await supervisor.start_app()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -70,6 +77,7 @@ def create_app(
             raise RuntimeError("Application shutdown failed") from None
         finally:
             try:
+                await supervisor.close()
                 await session.close()
             except Exception:
                 raise RuntimeError("Application shutdown failed") from None
@@ -77,12 +85,16 @@ def create_app(
                 logging.getLogger("volleycuts.web").info("Application stopped")
 
     app = SafeFastAPI(title=config.name, version=config.version, lifespan=lifespan)
-    app.include_router(router_for(session, config.port))
+    app.state.monitor = supervisor
+    app.include_router(
+        router_for(session, config.port, lambda: supervisor.stop(reason="account_disconnected"))
+    )
+    app.include_router(monitor_router(supervisor))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
         path = request.url.path
-        if path == "/" or path.startswith("/api/v1/twitch/"):
+        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/")):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
             hosts = request.headers.getlist("host")
             origin = request.headers.get("origin")
@@ -108,7 +120,7 @@ def create_app(
                         status_code=403, content={"detail": "Requisição não autorizada"}
                     )
         response = await call_next(request)
-        if path == "/" or path.startswith("/api/v1/twitch/"):
+        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/")):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Content-Type-Options"] = "nosniff"

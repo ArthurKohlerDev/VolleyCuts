@@ -2,7 +2,7 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status: Missões 01 e 02 em revisão; homologação humana e integração pendentes.**
+**Status: Missões 01, 02 e 03 em revisão; homologação humana e integração pendentes.**
 
 VolleyCuts é um robô local para acompanhar lives da Twitch, detectar momentos relevantes durante a transmissão e preparar vídeos curtos para TikTok, Instagram Reels e YouTube Shorts. O primeiro jogo suportado será Just Volleyball; novos jogos poderão ser adicionados por módulos.
 
@@ -66,7 +66,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/version
 Test-Path .\data\volleycuts.sqlite3
 ```
 
-Os resultados esperados são `status: ok`, `version: 0.2.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
+Os resultados esperados são `status: ok`, `version: 0.3.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
 
 `requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` fica reservado para migrações futuras. Nenhuma tabela de funcionalidades futuras é criada.
 
@@ -84,6 +84,20 @@ Se `VOLLEYCUTS_PORT` for alterada, registre a mesma URI acima com a nova porta. 
 As credenciais são criptografadas pelo Windows DPAPI para o usuário atual antes de serem gravadas em `data/twitch-credentials.dpapi` (ou no diretório de dados configurado). Elas não são portáveis para outro usuário Windows. O arquivo de bloqueio impede que duas instâncias compartilhem o mesmo diretório de credenciais. Validação ocorre na inicialização e a cada 55 minutos; falhas temporárias são retomadas automaticamente com backoff e respeito aos limites informados pela Twitch. Um 401 pode provocar uma renovação, mesmo antes da expiração prevista. Quando o resultado de uma renovação é incerto, é necessária nova autorização. Não compartilhe o diretório de dados, capturas de tela de credenciais ou histórico de navegador. O aplicativo não registra detalhes de erros que possam conter segredos.
 
 Os endpoints são `GET /api/v1/twitch/auth/status`, `POST /api/v1/twitch/auth/connect`, `GET /api/v1/twitch/auth/callback`, `POST /api/v1/twitch/auth/disconnect` e `GET /api/v1/twitch/account`. As operações de escrita exigem origem local e JSON; respostas nunca incluem tokens. A configuração e o fluxo foram testados com respostas simuladas, não com uma conta Twitch real.
+
+## Monitoramento de transmissão (0.3.0, em revisão)
+
+Em seu computador pessoal, após homologar a autenticação, acesse `http://127.0.0.1:8000/`. Informe o login Twitch ou a URL HTTPS do canal, ou use **Usar minha conta**. Salve o perfil de jogo e a preferência de monitoramento automático; em modo manual, selecione **Iniciar monitoramento**. A página atualiza os estados do supervisor e da live, título, jogo, espectadores, tempo e histórico. **Parar monitoramento** interrompe a observação sem afirmar que a live terminou. O modo automático é retomado na inicialização; a parada manual suspende a execução automática até reiniciar ou alterar a configuração.
+
+Para homologar, use apenas um canal e uma transmissão que você esteja autorizado a acompanhar. Verifique canal offline, live já ativa, mudança de estado, desconexão, recuperação de rede e histórico após reiniciar. Compare os resultados com o estado real do canal. A autenticação, o callback, o EventSub e esse roteiro **ainda não foram homologados com Twitch real**.
+
+A consulta Helix usa o ID do canal; EventSub fornece notificações de início e fim e o Helix reconcilia o estado. A consulta normal ocorre a cada 60 segundos e, em contingência, a cada 30 segundos. Uma sessão já observada como ativa só é encerrada após duas consultas offline bem-sucedidas separadas por pelo menos dois segundos, ou quando uma nova transmissão é confirmada. O campo `confirmed_offline_at` registra quando o aplicativo observou o encerramento, não a hora exata em que a Twitch o encerrou. Falhas de API, parada manual e perda de conexão nunca confirmam término. Notificações são dicas para consulta, pois podem chegar atrasadas; uma resposta antiga de uma sessão já encerrada não encerra uma sessão mais recente.
+
+Quando o EventSub não estiver disponível, o status mostra `DEGRADED` e o Helix continua consultando a transmissão. Uma assinatura recusada ou revogada fica bloqueada para evitar repetições automáticas; após resolver a causa, selecione **Iniciar monitoramento** novamente para autorizar uma tentativa. Perda efetiva de autenticação interrompe o monitoramento e exige reconexão da conta.
+
+Para futuros consumidores internos, `StreamMonitoringActivated` indica uma live confirmada disponível para observação, inclusive após reinício, retomada ou recuperação. O par `(broadcaster_id, stream_id)` identifica a live de forma estável, enquanto `activation_id` identifica cada ativação para deduplicação. Uma nova ativação não significa uma nova transmissão e não cria outro registro histórico. Esses eventos são emitidos em memória e não constituem uma fila persistente.
+
+A migração SQLite versão 1 cria apenas configuração e histórico do monitoramento; credenciais permanecem protegidas separadamente. Os endpoints locais são `GET/PUT /api/v1/monitor/config`, `GET /api/v1/monitor/status`, `POST /api/v1/monitor/start`, `POST /api/v1/monitor/stop`, `GET /api/v1/monitor/sessions` e `GET /api/v1/twitch/channel`. Escritas exigem a origem local e JSON. Fechar o aplicativo encerra as tarefas de monitoramento sem finalizar sessões que não tenham encerramento confirmado.
 
 ## Licença
 

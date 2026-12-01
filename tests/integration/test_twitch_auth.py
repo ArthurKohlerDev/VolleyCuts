@@ -944,3 +944,79 @@ def test_storage_error_prevents_additional_validation(tmp_path):
         before = len(fake.calls)
         client.portal.call(session.validate)
         assert len(fake.calls) == before and session.state == "storage_error"
+
+
+def test_eventsub_subscription_401_refreshes_once_without_exposing_tokens(tmp_path):
+    initial = {
+        "client_id": "client123",
+        "access_token": "fake-access",
+        "refresh_token": "fake-refresh",
+        "expires_at": time.time() + 3600,
+    }
+    fake, store = TwitchFake(), MemoryStore(initial)
+    attempts = []
+
+    def handler(request):
+        if request.url.path == "/helix/eventsub/subscriptions" and request.method == "POST":
+            attempts.append(request.headers["authorization"])
+            if len(attempts) == 1:
+                return httpx.Response(401)
+            return httpx.Response(202, json={"data": [{"id": "sub1"}]})
+        return fake(request)
+
+    session = AuthSession(
+        store,
+        TwitchClient(httpx.AsyncClient(transport=httpx.MockTransport(handler))),
+        "http://localhost:8000/api/v1/twitch/auth/callback",
+    )
+    settings = replace(load_settings({}), data_dir=tmp_path / "data", log_dir=tmp_path / "logs")
+    with TestClient(create_app(settings, session), base_url="http://127.0.0.1:8000") as client:
+        result = client.portal.call(
+            lambda: session.create_event_subscription(
+                event_type="stream.online", broadcaster_id="11", session_id="session1"
+            )
+        )
+        assert result == {"data": [{"id": "sub1"}]} and fake.refresh_count == 1
+        assert len(attempts) == 2 and attempts[0] != attempts[1]
+        assert "fake-access" not in client.get("/api/v1/twitch/auth/status").text
+    assert "fake-refresh" not in (tmp_path / "logs" / "volleycuts.log").read_text()
+
+
+@pytest.mark.parametrize(
+    "status,kind",
+    [(403, "forbidden"), (409, "conflict"), (429, "rate_limited"), (503, "server_error")],
+)
+def test_eventsub_subscription_statuses_are_propagated_without_retry(tmp_path, status, kind):
+    initial = {
+        "client_id": "client123",
+        "access_token": "fake-access",
+        "refresh_token": "fake-refresh",
+        "expires_at": time.time() + 3600,
+    }
+    fake, store = TwitchFake(), MemoryStore(initial)
+    attempts = []
+
+    def handler(request):
+        if request.url.path == "/helix/eventsub/subscriptions" and request.method == "POST":
+            attempts.append(1)
+            return httpx.Response(
+                status, json={"message": "fake-secret"}, headers={"Retry-After": "120"}
+            )
+        return fake(request)
+
+    session = AuthSession(
+        store,
+        TwitchClient(httpx.AsyncClient(transport=httpx.MockTransport(handler))),
+        "http://localhost:8000/api/v1/twitch/auth/callback",
+    )
+    settings = replace(load_settings({}), data_dir=tmp_path / "data", log_dir=tmp_path / "logs")
+    with TestClient(create_app(settings, session), base_url="http://127.0.0.1:8000") as client:
+        with pytest.raises(TwitchError) as error:
+            client.portal.call(
+                lambda: session.create_event_subscription(
+                    event_type="stream.online", broadcaster_id="11", session_id="session1"
+                )
+            )
+        assert error.value.kind == kind and len(attempts) == 1
+        assert "fake-secret" not in str(error.value)
+        assert store.value["refresh_token"] == "fake-refresh"

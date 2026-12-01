@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — em revisão
+
+- Missão 03.1: ativações idempotentes para lives já conhecidas e contingência Helix durante falhas do EventSub.
+
+- Monitoramento de um canal via Helix e EventSub WebSocket, com reconciliação e histórico SQLite.
+- Configuração e controle locais; integração Twitch real ainda não homologada.
+
 ## 0.2.0 — em revisão
 
 - Missão 02.1: tratamento HTTP distinto, refresh reativo com marcador persistente de incerteza e recuperação de validação com backoff.
