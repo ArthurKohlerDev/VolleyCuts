@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 — em desenvolvimento
+
+- Contratos preliminares de fonte, linha temporal e diagnóstico de dependências; captura e renderização ainda não implementadas.
+
 ## 0.4.0 — em revisão
 
 - Missão 04.1: expiração de solicitações não enviadas, capacidade separada para download manual e novas tentativas por ID oficial.

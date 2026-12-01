@@ -23,6 +23,7 @@ from volleycuts.twitch.monitor import MonitorSupervisor
 from volleycuts.web.auth import router_for
 from volleycuts.web.monitor import monitor_router
 from volleycuts.web.clips import router_for_clips
+from volleycuts.web.capture import capture_router
 
 
 class SafeFastAPI(FastAPI):
@@ -101,11 +102,14 @@ def create_app(
     )
     app.include_router(monitor_router(supervisor))
     app.include_router(router_for_clips(clip_manager))
+    app.include_router(capture_router())
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
         path = request.url.path
-        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips")):
+        if path == "/" or path.startswith(
+            ("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips", "/api/v1/capture/")
+        ):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
             hosts = request.headers.getlist("host")
             origin = request.headers.get("origin")
@@ -131,7 +135,9 @@ def create_app(
                         status_code=403, content={"detail": "Requisição não autorizada"}
                     )
         response = await call_next(request)
-        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips")):
+        if path == "/" or path.startswith(
+            ("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips", "/api/v1/capture/")
+        ):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Content-Type-Options"] = "nosniff"

@@ -66,7 +66,7 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/version
 Test-Path .\data\volleycuts.sqlite3
 ```
 
-Os resultados esperados são `status: ok`, `version: 0.4.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
+Os resultados esperados são `status: ok`, `version: 0.5.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
 
 `requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações de monitoramento e clipes.
 
@@ -110,6 +110,10 @@ A URL temporária é aceita somente no host HTTPS atualmente exemplificado pela 
 **Homologação pessoal futura:** em seu próprio computador e numa live que você possa usar, conecte a conta proprietária, conceda os dois escopos, monitore a live, confirme o consentimento e gere um clipe de teste. Compare título e duração na Twitch, aguarde o download, reproduza e reinicie o aplicativo para verificar a biblioteca. Teste uma recusa de permissão e uma interrupção; não compartilhe URLs temporárias ou credenciais. Esta integração ainda não foi homologada com a Twitch real.
 
 A API local oferece `GET/PUT /api/v1/clips/config`, `POST /api/v1/clips/create`, `GET /api/v1/clips`, `GET /api/v1/clips/{id}`, `GET /api/v1/clips/{id}/media` e ações POST `retry-download`, `approve` e `reject`. As mesmas proteções locais de Host, origem e JSON se aplicam às escritas.
+
+## Captura local (0.5.0, em desenvolvimento)
+
+A captura e os cortes locais ainda não estão disponíveis nesta branch. O estado dos componentes e as instruções das ferramentas estão em [docs/CAPTURE.md](docs/CAPTURE.md).
 
 ## Licença
 
