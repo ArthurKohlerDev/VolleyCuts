@@ -130,7 +130,9 @@ class ManagedTemporary:
                 ("replace", wintypes.BOOL),
                 ("root", wintypes.HANDLE),
                 ("length", wintypes.DWORD),
-                ("name", wintypes.WCHAR * len(filename)),
+                # Windows may inspect the DOS path as a terminated string while
+                # resolving it, even though length excludes the terminator.
+                ("name", wintypes.WCHAR * (len(filename) + 1)),
             ]
 
         info = Rename(False, None, len(filename.encode("utf-16-le")), filename)

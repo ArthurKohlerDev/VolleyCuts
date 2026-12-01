@@ -217,7 +217,9 @@ def test_mp4_structural_check(tmp_path):
         validate_mp4(path)
 
 
-@pytest.mark.parametrize("case", ["valid", "interrupted", "expired", "redirect", "oversized", "invalid"])
+@pytest.mark.parametrize(
+    "case", ["valid", "interrupted", "expired", "redirect", "oversized", "invalid"]
+)
 def test_streaming_download_with_simulated_https(tmp_path, monkeypatch, case):
     def box(name, payload):
         return (len(payload) + 8).to_bytes(4, "big") + name + payload
@@ -231,7 +233,9 @@ def test_streaming_download_with_simulated_https(tmp_path, monkeypatch, case):
         response = b"HTTP/1.1 302 Found\r\nLocation: https://127.0.0.1/private\r\n\r\n"
     else:
         length = len(video) + (10 if case == "interrupted" else 0)
-        response = (f"HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: {length}\r\n\r\n").encode() + video
+        response = (
+            f"HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: {length}\r\n\r\n"
+        ).encode() + video
     writes = []
 
     class Writer:
@@ -259,10 +263,12 @@ def test_streaming_download_with_simulated_https(tmp_path, monkeypatch, case):
     monkeypatch.setattr("volleycuts.clips.download._resolve_public", resolve)
     monkeypatch.setattr("asyncio.open_connection", connect)
     identifier = "a" * 32
+
     async def run():
         return await download_mp4(
             "https://production.assets.clips.twitchcdn.net/example?signature=fake",
-            root=tmp_path / "managed", clip_id=identifier,
+            root=tmp_path / "managed",
+            clip_id=identifier,
             max_bytes=64 if case == "oversized" else 1000,
         )
 
@@ -291,7 +297,13 @@ def test_local_media_and_api_security(tmp_path):
         assert client.post(f"/api/v1/clips/{row['id']}/approve", json={}).status_code == 403
         response = client.get(f"/api/v1/clips/{row['id']}/media", headers={"Range": "bytes=0-3"})
         assert response.status_code == 206 and response.content == b"synt"
-        assert client.post(f"/api/v1/clips/{row['id']}/approve", headers=headers, json={}).status_code == 200
-        assert client.post(f"/api/v1/clips/{row['id']}/reject", headers=headers, json={}).status_code == 200
+        assert (
+            client.post(f"/api/v1/clips/{row['id']}/approve", headers=headers, json={}).status_code
+            == 200
+        )
+        assert (
+            client.post(f"/api/v1/clips/{row['id']}/reject", headers=headers, json={}).status_code
+            == 200
+        )
         assert client.get("/api/v1/clips/../../secret/media").status_code == 404
         assert "fake.invalid" not in client.get("/api/v1/clips").text
