@@ -76,3 +76,21 @@ def test_real_ocr_menu_and_partially_obscured_score_are_not_confirmed_changes():
             await worker.close()
 
     asyncio.run(exercise())
+
+
+@pytest.mark.skipif(
+    not os.environ.get("VOLLEYCUTS_TESSDATA_DIR"), reason="OCR model not configured"
+)
+def test_real_ocr_zero_reset_and_increment_digits():
+    async def exercise():
+        worker = OCRProcess()
+        try:
+            for a, b in ((0, 0), (1, 0), (2, 0), (10, 8)):
+                image = scoreboard(a, b)
+                f = Frame("synthetic", "s", "a" * 32, "g", 1, 0, 0, 1.4, 640, 360, image.tobytes())
+                result = await worker.analyze(f, initial_profiles()[1])
+                assert [(r["value"], r["accepted"]) for r in result[:2]] == [(a, True), (b, True)]
+        finally:
+            await worker.close()
+
+    asyncio.run(exercise())

@@ -43,6 +43,7 @@ class VisionService:
     async def start_app(self):
         await asyncio.to_thread(self.repo.initialize)
         self.config = await asyncio.to_thread(self.repo.config)
+        self.profile = await asyncio.to_thread(self.repo.profile, self.config.profile_id)
         if self.config.enabled:
             try:
                 await self._start(self.config)
@@ -92,6 +93,10 @@ class VisionService:
         await asyncio.gather(*self.tasks, return_exceptions=True)
         self.tasks = []
         await self.processor.close()
+        self.latest_frame = self.preview_frame = None
+        self.preview_token = None
+        self.preview_expires = 0
+        self.detector = None
         self.frames_discarded += self.frame_queue.qsize()
         self.segments_discarded += self.segment_queue.qsize()
         while not self.frame_queue.empty():
@@ -116,13 +121,15 @@ class VisionService:
         async with self.control:
             await self._stop()
             self.config = config
+            self.profile = await asyncio.to_thread(self.repo.profile, config.profile_id)
             await asyncio.to_thread(self.repo.save_config, config)
             self.state, self.error = "DISABLED", None
             if config.enabled:
                 await self._start(config)
 
     async def _produce(self):
-        cursor = (await asyncio.to_thread(self.repo.watermark, self.profile.id))[0]
+        # Revisit the checkpoint segment; skip only committed frames in _decode.
+        cursor = (await asyncio.to_thread(self.repo.watermark, self.profile.id))[0] - 1
         while not self.halt.is_set():
             try:
                 rows = await asyncio.to_thread(self.capture.store.analysis_candidates)
@@ -208,6 +215,8 @@ class VisionService:
     def status(self):
         frame = self.latest_frame
         return {
+            "capture_state": getattr(self.capture, "state", "UNKNOWN"),
+            "frame_age_seconds": time.monotonic() - frame.queued_at if frame else None,
             "state": self.state,
             "error": self.error,
             "profile_id": self.config.profile_id,
@@ -275,6 +284,7 @@ class VisionService:
             raise VisionError("preview_expired")
         if not profile.regions:
             raise VisionError("profile_regions_missing")
+        frame = self.preview_frame
         # User calibration is configuration, not validation of a real game's HUD.
         profile = profile.model_copy(
             update={
@@ -283,7 +293,7 @@ class VisionService:
                 else "USER_CONFIGURED"
             }
         )
-        observations = await self.processor.analyze(self.preview_frame, profile, preview=True)
+        observations = await self.processor.analyze(frame, profile, preview=True)
         if save:
             try:
                 await asyncio.to_thread(self.repo.save_profile, profile)
@@ -295,5 +305,5 @@ class VisionService:
             "profile": profile.model_dump(),
             "observations": observations,
             "saved": save,
-            "pts": self.preview_frame.pts,
+            "pts": frame.pts,
         }

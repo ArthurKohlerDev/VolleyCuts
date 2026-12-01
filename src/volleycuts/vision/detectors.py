@@ -114,10 +114,16 @@ class VisualDetector:
                 continue
             observation = by_id.get(region.id, {})
             present = observation.get("accepted") and observation.get("present") is True
-            state = self.markers.setdefault(region.id, {"count": 0, "active": False, "pts": None})
+            state = self.markers.setdefault(
+                region.id, {"count": 0, "active": False, "pts": None, "missing": 0}
+            )
             if not present:
-                state.update(count=0, active=False, pts=None)
+                state["missing"] += 1
+                state.update(count=0, pts=None)
+                if state["missing"] >= self.profile.confirm_frames:
+                    state["active"] = False
             else:
+                state["missing"] = 0
                 if state["count"] == 0:
                     state["pts"] = frame.pts
                 state["count"] += 1

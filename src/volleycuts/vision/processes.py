@@ -50,6 +50,9 @@ async def command(tree, args, *, maximum, timeout=15):
 
 
 class OCRProcess:
+    START_TIMEOUT_SECONDS = 10
+    REQUEST_TIMEOUT_SECONDS = 5
+
     def __init__(self):
         self.tree = None
         self.process = None
@@ -72,7 +75,7 @@ class OCRProcess:
             sys.executable, "-m", "volleycuts.vision.worker", stdin=asyncio.subprocess.PIPE
         )
         self.stderr = asyncio.create_task(drain_stderr(self.process.stderr))
-        async with asyncio.timeout(10):
+        async with asyncio.timeout(self.START_TIMEOUT_SECONDS):
             self.engine = (await self._response()).get("engine")
 
     async def analyze(self, frame, profile, *, preview=False):
@@ -93,7 +96,7 @@ class OCRProcess:
                 ).encode()
                 if len(raw) > 3 * 1024 * 1024:
                     raise VisionError("worker_input_limit")
-                async with asyncio.timeout(5):
+                async with asyncio.timeout(self.REQUEST_TIMEOUT_SECONDS):
                     self.process.stdin.write(struct.pack("!I", len(raw)) + raw)
                     await self.process.stdin.drain()
                     value = await self._response()
@@ -110,18 +113,21 @@ class OCRProcess:
             try:
                 if self.process is None:
                     await self._start()
+            except asyncio.CancelledError:
+                await self.close()
+                raise
             except Exception:
                 await self.close()
                 raise VisionError("ocr_unavailable") from None
 
     async def close(self):
-        if self.tree:
-            await self.tree.close()
-            if self.process:
-                self.tree.discard(self.process)
-            self.tree = None
-        if self.stderr:
-            self.stderr.cancel()
-            await asyncio.gather(self.stderr, return_exceptions=True)
-            self.stderr = None
-        self.process = None
+        tree, self.tree = self.tree, None
+        process, self.process = self.process, None
+        stderr, self.stderr = self.stderr, None
+        if tree:
+            await tree.close()
+            if process:
+                tree.discard(process)
+        if stderr:
+            stderr.cancel()
+            await asyncio.gather(stderr, return_exceptions=True)

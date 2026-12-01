@@ -1,6 +1,6 @@
 # Missões e critérios de aceite
 
-As Missões 01, 02 e 03 estão **em revisão**, em PRs encadeados; as demais estão **não iniciadas**. As Missões 02 e 03 foram excepcionalmente iniciadas antes dos merges anteriores por autorização explícita; homologação e integração permanecem sequenciais. Antes de cada missão o mantenedor aprova o prompt específico e os critérios. Cada PR deve ter testes, roteiro manual, evidência e versão; não avançar sem homologação e merge.
+As Missões 01–06 estão **em revisão**, em PRs encadeados. As Missões 02–06 foram iniciadas por autorização explícita antes dos merges anteriores; homologação humana e integração permanecem pendentes. A Missão 06 possui validação exclusivamente sintética; Just Volleyball não foi homologado. Antes de cada nova missão o mantenedor aprova o prompt específico e os critérios.
 
 | ID | Escopo | Aceite mínimo |
 |---|---|---|

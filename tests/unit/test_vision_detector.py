@@ -141,7 +141,10 @@ def test_marker_confirmation_and_rearming():
         events.extend(detector.observe(frame(i), [present]))
     assert len(events) == 1 and events[0].type == "VISUAL_MARKER" and events[0].pts == 0
     detector.observe(frame(6), [])
+    assert all(not detector.observe(frame(i), [present]) for i in range(7, 10))
+    for i in range(10, 13):
+        detector.observe(frame(i), [])
     events = []
-    for i in range(7, 10):
+    for i in range(13, 16):
         events.extend(detector.observe(frame(i), [present]))
-    assert len(events) == 1 and events[0].pts == 7 / 3
+    assert len(events) == 1 and events[0].pts == 13 / 3

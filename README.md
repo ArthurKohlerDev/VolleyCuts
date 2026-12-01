@@ -2,7 +2,7 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status: Missões 01–04 e 05.1 em revisão; Missão 05.3 em revisão no PR #5; Missão 06 em desenvolvimento. Homologação humana e integração pendentes.**
+**Status: Missões 01–04 e 05.1 em revisão; Missão 05.3 em revisão no PR #5; Missão 06 em revisão no PR #6. Homologação humana e integração pendentes.**
 
 VolleyCuts é um robô local para acompanhar lives da Twitch, detectar momentos relevantes durante a transmissão e preparar vídeos curtos para TikTok, Instagram Reels e YouTube Shorts. O primeiro jogo suportado será Just Volleyball; novos jogos poderão ser adicionados por módulos.
 
@@ -115,7 +115,7 @@ A API local oferece `GET/PUT /api/v1/clips/config`, `POST /api/v1/clips/create`,
 
 A Missão 05.1 adicionou captura sintética local com FFmpeg e indexação SQLite. A Missão 05.2 adicionou retenção circular em bytes e duração, reservas internas de janela, identificação de descontinuidades e métricas no dashboard/API. A Missão 05.3 adiciona cortes MP4 locais de 5 a 60 segundos e janelas com pré/pós-evento, fila persistente limitada e biblioteca unificada. Use **Gerar corte local** após acumular mídia suficiente; acompanhe a fila e reproduza, baixe, aprove ou rejeite pela biblioteca. As rotas são `POST /api/v1/capture/clips`, `GET /api/v1/capture/jobs`, `GET /api/v1/capture/jobs/{id}` e `POST /api/v1/capture/jobs/{id}/cancel`. O buffer inicia em 180 segundos e 512 MiB. Captura exige consentimento e permanece desabilitada por padrão. A validação é feita com mídia sintética; não houve homologação com Twitch real. Consulte [docs/CAPTURE.md](docs/CAPTURE.md) para limites, recuperação, dependências e comando do teste prolongado.
 
-## Reconhecimento visual (0.6.0, em desenvolvimento)
+## Reconhecimento visual (0.6.0, em revisão)
 
 A análise visual é opcional e permanece desativada por padrão. Consome somente segmentos do buffer existente; não abre outra transmissão. O perfil `just-volleyball` inicia sem coordenadas de HUD e com estado `UNCALIBRATED`. Use uma fonte própria autorizada para definir regiões e comparar os recortes, pré-processamento e OCR na seção provisória do painel. Configuração do usuário não representa reconhecimento homologado do jogo.
 
