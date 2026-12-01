@@ -1,6 +1,6 @@
 # Missões e critérios de aceite
 
-Todas estão **não iniciadas**. Antes de cada missão o mantenedor aprova o prompt específico e os critérios. Cada PR deve ter testes, roteiro manual, evidência e versão; não avançar sem homologação e merge.
+A Missão 01 está **em revisão**; as demais estão **não iniciadas**. Antes de cada missão o mantenedor aprova o prompt específico e os critérios. Cada PR deve ter testes, roteiro manual, evidência e versão; não avançar sem homologação e merge.
 
 | ID | Escopo | Aceite mínimo |
 |---|---|---|

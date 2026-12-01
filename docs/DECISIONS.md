@@ -24,3 +24,7 @@ Baseline de planejamento, 2026-12-01. Confirmado significa acordado no planejame
 - Não confundir arquitetura proposta com funcionalidades implementadas.
 
 Novas decisões devem incluir contexto, alternativas, decisão, consequências e data. Mudança material exige aprovação do mantenedor.
+
+## D12 — Fundação da Missão 01 (2026-12-01)
+
+Contexto: executar API e testes localmente no Windows sem antecipar o pipeline de mídia. Alternativas: Python mais recente ou versões antigas. Decisão: Python 3.12, FastAPI 0.115.12, Uvicorn 0.34.2, SQLite da biblioteca padrão, Pytest 8.3.5 e Ruff 0.11.10, com transitivas fixadas em requirements-lock.txt. Python 3.12 é estável e dispõe de distribuição Windows e amplo suporte das bibliotecas escolhidas. Compatibilidade das dependências futuras precisa ser confirmada quando selecionadas; elas não foram instaladas nesta missão. O custo do lock é revisar e atualizar versões e licenças deliberadamente. Configuração vem de variáveis de ambiente; servidor limitado a 127.0.0.1. Logs de aplicação são JSON rotativos e mensagens de erro são genéricas para evitar vazamentos.
