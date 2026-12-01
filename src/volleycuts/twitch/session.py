@@ -349,6 +349,47 @@ class AuthSession:
                     self._failure(exc)
                 raise
 
+    async def _subscription_request(self, operation, *args, **kwargs):
+        """Only called with fixed EventSub operations; retry solely on definite 401."""
+        async with self.lock:
+            if time.monotonic() < self.rate_limit_until:
+                raise TwitchError("rate_limited", self.rate_limit_until - time.monotonic())
+            if self.state != "connected" or not self.credentials:
+                raise TwitchError("session_unavailable")
+            record = self.credentials
+            try:
+                return await operation(record["client_id"], record["access_token"], *args, **kwargs)
+            except TwitchError as exc:
+                if exc.kind != "unauthorized":
+                    if exc.kind == "rate_limited":
+                        self._failure(exc)
+                    raise
+            await self._refresh_locked(record)
+            if self.state != "connected" or not self.credentials:
+                raise TwitchError("session_unavailable")
+            record = self.credentials
+            try:
+                return await operation(record["client_id"], record["access_token"], *args, **kwargs)
+            except TwitchError as exc:
+                if exc.kind == "unauthorized":
+                    await self._discard_locked("reauthorization_required")
+                elif exc.kind == "rate_limited":
+                    self._failure(exc)
+                raise
+
+    async def create_event_subscription(
+        self, *, event_type: str, broadcaster_id: str, session_id: str
+    ) -> dict:
+        return await self._subscription_request(
+            self.client.create_event_subscription,
+            event_type=event_type,
+            broadcaster_id=broadcaster_id,
+            session_id=session_id,
+        )
+
+    async def delete_event_subscription(self, subscription_id: str) -> None:
+        await self._subscription_request(self.client.delete_event_subscription, subscription_id)
+
     async def _discard_locked(self, state: str) -> None:
         self.credentials = self.account = None
         try:

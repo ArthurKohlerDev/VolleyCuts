@@ -57,7 +57,13 @@ class TwitchClient:
         await self.http.aclose()
 
     async def _request(
-        self, method: str, url: str, *, classify_refresh: bool = False, **kwargs
+        self,
+        method: str,
+        url: str,
+        *,
+        classify_refresh: bool = False,
+        expected: tuple[int, ...] = (200,),
+        **kwargs,
     ) -> dict:
         try:
             response = await self.http.request(method, url, **kwargs)
@@ -72,6 +78,7 @@ class TwitchClient:
             400: "bad_request",
             401: "unauthorized",
             403: "forbidden",
+            409: "conflict",
             429: "rate_limited",
         }
         if code == 400 and classify_refresh:
@@ -88,10 +95,10 @@ class TwitchClient:
             )
         if 500 <= code <= 599:
             raise TwitchError("server_error")
-        if code != 200:
+        if code not in expected:
             raise TwitchError("unexpected_response")
         if not response.content:
-            if url == "https://id.twitch.tv/oauth2/revoke":
+            if code == 204 or url == "https://id.twitch.tv/oauth2/revoke":
                 return {}
             raise TwitchError("malformed_response")
         try:
@@ -113,6 +120,35 @@ class TwitchClient:
             "https://api.twitch.tv" + path,
             params=params,
             headers={"Client-Id": client_id, "Authorization": f"Bearer {access_token}"},
+        )
+
+    async def create_event_subscription(
+        self, client_id: str, token: str, *, event_type: str, broadcaster_id: str, session_id: str
+    ) -> dict:
+        if event_type not in {"stream.online", "stream.offline"}:
+            raise TwitchError("bad_request")
+        return await self._request(
+            "POST",
+            "https://api.twitch.tv/helix/eventsub/subscriptions",
+            expected=(202,),
+            headers={"Client-Id": client_id, "Authorization": f"Bearer {token}"},
+            json={
+                "type": event_type,
+                "version": "1",
+                "condition": {"broadcaster_user_id": broadcaster_id},
+                "transport": {"method": "websocket", "session_id": session_id},
+            },
+        )
+
+    async def delete_event_subscription(
+        self, client_id: str, token: str, subscription_id: str
+    ) -> None:
+        await self._request(
+            "DELETE",
+            "https://api.twitch.tv/helix/eventsub/subscriptions",
+            expected=(204,),
+            headers={"Client-Id": client_id, "Authorization": f"Bearer {token}"},
+            params={"id": subscription_id},
         )
 
     async def exchange(self, client_id: str, code: str, verifier: str, redirect: str) -> dict:

@@ -44,3 +44,7 @@ Segmentos rotativos com limite em bytes e duração; pin enquanto um corte depen
 
 ## Stack proposta
 Python, FastAPI, Streamlink, FFmpeg, OpenCV, Tesseract, SQLite, Pytest, GitHub Actions; Faster-Whisper para transcrição e ONNX Runtime apenas se modelo justificar. Avaliar compatibilidade e licenças na seleção de versões; não incorporar binários/modelos sem licença adequada. Sem inferência paga obrigatória.
+
+## Fundação do monitoramento 0.3.0 — em revisão
+
+`MonitorSupervisor` mantém estados operacionais e estado da live separados, serializa configuração e reconciliação e emite eventos internos para fases futuras. `EventSub` controla sockets, keepalive, deduplicação e handoff; notificações provocam consulta Helix, que decide o histórico. A primeira migração SQLite transacional cria apenas `monitor_config` e `stream_sessions`. Encerramento registrado é uma observação local, não timestamp exato da Twitch. Nenhum módulo de captura é iniciado.
