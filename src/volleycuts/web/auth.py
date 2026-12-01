@@ -14,7 +14,7 @@ PAGE = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>VolleyC
 <script>
 const status=document.getElementById('status'), avatar=document.getElementById('avatar');
 async function refresh(){const r=await fetch('/api/v1/twitch/auth/status'); const d=await r.json();
-const labels={disconnected:'Desconectado.',authorizing:'Aguardando autorização na Twitch.',authorization_denied:'Autorização negada ou cancelada.',reauthorization_required:'Sessão inválida. Conecte novamente.',unavailable:'Twitch indisponível. Tente mais tarde.',unavailable_reconnect:'Não foi possível renovar com segurança. Conecte novamente.',storage_error:'Armazenamento seguro indisponível.'};
+const labels={disconnected:'Desconectado.',authorizing:'Aguardando autorização na Twitch.',authorization_denied:'Autorização negada ou cancelada.',reauthorization_required:'Sessão inválida. Conecte novamente.',unavailable:'Twitch indisponível. Tente mais tarde.',unavailable_reconnect:'Não foi possível renovar com segurança. Conecte novamente.',storage_error:'Armazenamento seguro indisponível.',rate_limited:'Limite de requisições atingido. Tentaremos novamente.',forbidden:'Autorização insuficiente.',request_invalid:'A Twitch rejeitou a requisição. Desconecte e revise a configuração.'};
 status.textContent=d.account ? `Conectado: ${d.account.display_name} (@${d.account.login})` : (labels[d.state] || 'Estado indisponível.');
 avatar.hidden=!d.account || !d.account.profile_image_url; if(!avatar.hidden) avatar.src=d.account.profile_image_url;}
 document.getElementById('connect').onclick=async()=>{try{const r=await fetch('/api/v1/twitch/auth/connect',
