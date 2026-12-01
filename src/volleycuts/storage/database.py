@@ -64,4 +64,31 @@ def initialize_database(data_dir: Path) -> Path:
                         "ALTER TABLE clips ADD COLUMN request_ttl_seconds INTEGER NOT NULL DEFAULT 30"
                     )
                     connection.execute("PRAGMA user_version = 3")
+            version = 3
+        if version == 3:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 3:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_config (
+                        id INTEGER PRIMARY KEY CHECK (id=1), enabled INTEGER NOT NULL DEFAULT 0,
+                        consent INTEGER NOT NULL DEFAULT 0, auto_start INTEGER NOT NULL DEFAULT 0,
+                        quality TEXT NOT NULL DEFAULT '720p60', buffer_seconds INTEGER NOT NULL DEFAULT 180,
+                        max_bytes INTEGER NOT NULL DEFAULT 536870912, min_free_bytes INTEGER NOT NULL DEFAULT 1073741824,
+                        directory TEXT NOT NULL DEFAULT ''
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_segments (
+                        id INTEGER PRIMARY KEY, stream_id TEXT NOT NULL, broadcaster_id TEXT NOT NULL,
+                        epoch TEXT NOT NULL, sequence INTEGER NOT NULL, relative_path TEXT NOT NULL UNIQUE,
+                        size INTEGER NOT NULL, video_codec TEXT NOT NULL, audio_codec TEXT NOT NULL,
+                        video_start REAL NOT NULL, video_end REAL NOT NULL,
+                        audio_start REAL NOT NULL, audio_end REAL NOT NULL, duration REAL NOT NULL,
+                        integrity TEXT NOT NULL, observed_at TEXT NOT NULL, utc_start TEXT,
+                        monotonic_start REAL, UNIQUE(epoch,sequence)
+                    )""")
+                    connection.execute("INSERT OR IGNORE INTO capture_config(id) VALUES(1)")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_segments ON capture_segments(epoch,sequence)"
+                    )
+                    connection.execute("PRAGMA user_version = 4")
     return path

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from volleycuts.capture.probe import inspect_segment
-from volleycuts.clips.winfiles import managed_directories
+from volleycuts.capture.probe import decode_segment, inspect_segment
+from volleycuts.clips.winfiles import managed_capture_epoch, managed_directories
 
 
 @pytest.mark.skipif(
@@ -20,6 +20,9 @@ def test_synthetic_media_segments_have_video_and_audio(tmp_path):
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     root = tmp_path / "managed"
     with managed_directories(root):
+        pass
+    epoch = "a" * 32
+    with managed_capture_epoch(root, epoch):
         pass
     subprocess.run(
         [
@@ -50,14 +53,14 @@ def test_synthetic_media_segments_have_video_and_audio(tmp_path):
             "segment",
             "-segment_time",
             "2",
-            str(root / "originals" / "segment-%06d.ts"),
+            str(root / "originals" / epoch / "segment-%06d.ts"),
         ],
         check=True,
         capture_output=True,
         timeout=30,
         creationflags=flags,
     )
-    segments = sorted((root / "originals").glob("segment-*.ts"))
+    segments = sorted((root / "originals" / epoch).glob("segment-*.ts"))
     assert len(segments) >= 2
     result = subprocess.run(
         [
@@ -80,10 +83,12 @@ def test_synthetic_media_segments_have_video_and_audio(tmp_path):
     audio = next(stream for stream in streams if stream["codec_type"] == "audio")
     assert video["codec_name"] == "h264" and audio["codec_name"] == "aac"
     assert abs(float(video["start_time"]) - float(audio["start_time"])) < 0.1
-    probe = inspect_segment(root, segments[0].name, ffprobe)
+    relative = f"{epoch}/{segments[0].name}"
+    probe = inspect_segment(root, relative, ffprobe)
     assert probe.video_codec == "h264" and probe.audio_codec == "aac"
     assert abs(probe.video_start - float(video["start_time"])) < 0.001
     assert probe.video_end > probe.video_start and probe.size == segments[0].stat().st_size
+    decode_segment(root, relative, ffmpeg)
     subprocess.run(
         [
             str(ffmpeg),

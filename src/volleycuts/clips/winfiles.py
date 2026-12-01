@@ -102,6 +102,66 @@ def managed_directories(root: Path):
             api.CloseHandle(handle)
 
 
+@contextmanager
+def managed_capture_epoch(root: Path, epoch: str, *, create: bool = True):
+    """Hold the capture epoch directory without delete sharing or reparse following."""
+    import re
+
+    if not re.fullmatch(r"[0-9a-f]{32}", epoch):
+        raise UnsafePathError("invalid capture epoch")
+    api = _api()
+    handles = []
+    try:
+        with managed_directories(root):
+            parent = root / "originals"
+            path = parent / epoch
+            try:
+                if create:
+                    path.mkdir()
+                elif not path.is_dir():
+                    raise UnsafePathError("capture epoch does not exist")
+            except FileExistsError:
+                raise UnsafePathError("capture epoch already exists") from None
+            except OSError:
+                raise UnsafePathError("unable to create capture epoch") from None
+            handle = api.CreateFileW(str(path), 0, 3, None, 3, 0x02200000, None)
+            if _is_invalid(handle):
+                raise UnsafePathError("unable to lock capture epoch")
+            handles.append(handle)
+            _check_handle(api, handle, directory=True)
+            yield path
+    finally:
+        for handle in reversed(handles):
+            api.CloseHandle(handle)
+
+
+def remove_empty_capture_epoch(root: Path, epoch: str) -> bool:
+    """Remove an empty application epoch through its checked directory handle."""
+    import re
+
+    if not re.fullmatch(r"[0-9a-f]{32}", epoch):
+        raise UnsafePathError("invalid capture epoch")
+    api = _api()
+    path = root / "originals" / epoch
+    with managed_directories(root):
+        handle = api.CreateFileW(str(path), 0x00010000, 3, None, 3, 0x02200000, None)
+        if _is_invalid(handle):
+            return False
+        try:
+            _check_handle(api, handle, directory=True)
+            with os.scandir(path) as entries:
+                if next(entries, None) is not None:
+                    return False
+            delete = wintypes.BOOL(True)
+            if not api.SetFileInformationByHandle(
+                handle, 4, ctypes.byref(delete), ctypes.sizeof(delete)
+            ):
+                raise UnsafePathError("unable to remove empty capture epoch")
+            return True
+        finally:
+            api.CloseHandle(handle)
+
+
 class ManagedTemporary:
     """Exclusive file handle; atomic rename or deletion acts on the opened object."""
 

@@ -29,6 +29,20 @@ class TwitchSource:
             raise ValueError("invalid quality")
         return ("--stdout", f"https://www.twitch.tv/{self.login}", quality)
 
+    @property
+    def streamlink_url(self) -> str:
+        return f"https://www.twitch.tv/{self.login}"
+
+    def streamlink_quality(self, quality: str) -> str:
+        fallbacks = {
+            "720p60": "720p60,720p,480p,best",
+            "720p": "720p,480p,best",
+            "480p": "480p,best",
+        }
+        if quality not in fallbacks:
+            raise ValueError("invalid quality")
+        return fallbacks[quality]
+
 
 @dataclass(frozen=True, slots=True)
 class SyntheticSource:

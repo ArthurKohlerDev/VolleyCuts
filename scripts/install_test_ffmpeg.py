@@ -8,11 +8,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-URL = (
-    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/"
-    "autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-8.1.zip"
-)
-SHA256 = "69f58130894c67902d03a475cc3faec8ed621118f803b32a954d430035762264"
+URL = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+SHA256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
 
 
 def main() -> None:
@@ -32,9 +29,11 @@ def main() -> None:
                 raise RuntimeError("FFmpeg archive has unexpected contents")
             with bundle.open(entries[0]) as source, (output / name).open("wb") as dest:
                 shutil.copyfileobj(source, dest, length=1024 * 1024)
-    with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as target:
-        target.write(f"VOLLEYCUTS_TEST_FFMPEG_DIR={output}\n")
-    print("FFmpeg and FFprobe prepared; archive SHA-256 verified")
+    github_env = os.environ.get("GITHUB_ENV")
+    if github_env:
+        with Path(github_env).open("a", encoding="utf-8") as target:
+            target.write(f"VOLLEYCUTS_TEST_FFMPEG_DIR={output}\n")
+    print(f"FFmpeg 9.1 and FFprobe prepared; archive SHA-256 verified in {output}")
 
 
 if __name__ == "__main__":

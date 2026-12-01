@@ -17,6 +17,8 @@ from volleycuts.storage.clips import ClipRepository
 from volleycuts.storage.database import initialize_database
 from volleycuts.storage.monitor import MonitorRepository
 from volleycuts.storage.credentials import DPAPIStore
+from volleycuts.storage.capture import CaptureStore
+from volleycuts.capture.service import CaptureService
 from volleycuts.twitch.client import TwitchClient
 from volleycuts.twitch.session import AuthSession
 from volleycuts.twitch.monitor import MonitorSupervisor
@@ -67,6 +69,13 @@ def create_app(
     clip_manager = ClipManager(
         ClipRepository(config.data_dir / "volleycuts.sqlite3"), session, supervisor, config.data_dir
     )
+    capture_service = CaptureService(
+        CaptureStore(config.data_dir / "volleycuts.sqlite3"),
+        supervisor,
+        config.data_dir,
+        environment=config.environment,
+    )
+    supervisor.event_sink = capture_service.on_monitor_event
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -76,6 +85,7 @@ def create_app(
             await session.start()
             await supervisor.start_app()
             await clip_manager.start()
+            await capture_service.start()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -86,6 +96,7 @@ def create_app(
             raise RuntimeError("Application shutdown failed") from None
         finally:
             try:
+                await capture_service.close()
                 await clip_manager.close()
                 await supervisor.close()
                 await session.close()
@@ -97,12 +108,13 @@ def create_app(
     app = SafeFastAPI(title=config.name, version=config.version, lifespan=lifespan)
     app.state.monitor = supervisor
     app.state.clips = clip_manager
+    app.state.capture = capture_service
     app.include_router(
         router_for(session, config.port, lambda: supervisor.stop(reason="account_disconnected"))
     )
     app.include_router(monitor_router(supervisor))
     app.include_router(router_for_clips(clip_manager))
-    app.include_router(capture_router())
+    app.include_router(capture_router(capture_service))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):

@@ -8,7 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from volleycuts.clips.winfiles import ManagedRead, UnsafePathError, managed_directories
+from volleycuts.clips.winfiles import ManagedRead, UnsafePathError, managed_capture_epoch
 
 
 class ProbeError(Exception):
@@ -27,11 +27,12 @@ class MediaProbe:
 
 
 def inspect_segment(root: Path, name: str, ffprobe: Path) -> MediaProbe:
-    if not re.fullmatch(r"segment-[0-9]{6}\.ts", name) or not ffprobe.is_absolute():
+    if not re.fullmatch(r"[0-9a-f]{32}/segment-[0-9]{6}\.ts", name) or not ffprobe.is_absolute():
         raise ProbeError("invalid probe request")
     try:
-        with managed_directories(root):
-            path = root / "originals" / name
+        epoch, filename = name.split("/", 1)
+        with managed_capture_epoch(root, epoch, create=False):
+            path = root / "originals" / epoch / filename
             opened = ManagedRead(path)
             try:
                 size = os.fstat(opened.file.fileno()).st_size
@@ -85,3 +86,48 @@ def inspect_segment(root: Path, name: str, ffprobe: Path) -> MediaProbe:
                 opened.close()
     except (OSError, UnsafePathError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         raise ProbeError("segment inspection failed") from None
+
+
+def decode_segment(root: Path, name: str, ffmpeg: Path) -> None:
+    """Decode the complete finalized segment to a null sink; never return tool output."""
+    if not re.fullmatch(r"[0-9a-f]{32}/segment-[0-9]{6}\.ts", name) or not ffmpeg.is_absolute():
+        raise ProbeError("invalid probe request")
+    try:
+        epoch, filename = name.split("/", 1)
+        with managed_capture_epoch(root, epoch, create=False):
+            path = root / "originals" / epoch / filename
+            opened = ManagedRead(path)
+            try:
+                if os.fstat(opened.file.fileno()).st_size <= 188:
+                    raise ValueError
+                subprocess.run(
+                    [
+                        str(ffmpeg),
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-xerror",
+                        "-nostdin",
+                        "-protocol_whitelist",
+                        "file,pipe",
+                        "-i",
+                        str(path),
+                        "-map",
+                        "0:v:0",
+                        "-map",
+                        "0:a:0",
+                        "-f",
+                        "null",
+                        "-",
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=20,
+                    check=True,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            finally:
+                opened.close()
+    except (OSError, UnsafePathError, ValueError, subprocess.SubprocessError):
+        raise ProbeError("segment decode failed") from None
