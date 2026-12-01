@@ -412,6 +412,8 @@ class LocalClipService:
         started = time.monotonic()
         output = await self._render(job, rows, cancel_event, token, started)
         duration, size, width, height = output
+        # READY guarantees that rendering no longer holds the circular buffer.
+        await asyncio.to_thread(self.capture.store.release_reservation, token)
         # The renderer publishes only after FFprobe, structural, and decode validation.
         if not await asyncio.to_thread(
             self.jobs.finish,
