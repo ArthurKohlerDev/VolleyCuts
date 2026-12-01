@@ -2,7 +2,7 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status: planejamento técnico — implementação ainda não iniciada.**
+**Status: Missão 01 implementada, pendente de revisão e homologação humana.**
 
 VolleyCuts é um robô local para acompanhar lives da Twitch, detectar momentos relevantes durante a transmissão e preparar vídeos curtos para TikTok, Instagram Reels e YouTube Shorts. O primeiro jogo suportado será Just Volleyball; novos jogos poderão ser adicionados por módulos.
 
@@ -41,9 +41,34 @@ flowchart LR
 | [Contribuição](CONTRIBUTING.md) | Fluxo de contribuição |
 | [Segurança](SECURITY.md) | Proteção de dados e reporte |
 
-## Instalação
+## Instalação e execução no Windows
 
-Ainda não existe uma versão executável. Instruções de instalação serão disponibilizadas nas respectivas missões. Não há promessa de suporte a jogos ou precisão de detecção antes da homologação.
+Instale Python 3.12 x64 com o Python Launcher (`py`). No PowerShell, na raiz do repositório:
+
+```powershell
+.\scripts\setup.ps1
+.\scripts\start.ps1
+```
+
+Caso a política local bloqueie scripts, use `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1` e o mesmo formato para os demais scripts. O servidor escuta somente `127.0.0.1:8000`. Para testes e análise:
+
+```powershell
+.\scripts\test.ps1
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m ruff check .
+```
+
+Homologação manual: inicie o servidor e, em outro PowerShell, execute:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/version
+Test-Path .\data\volleycuts.sqlite3
+```
+
+Os resultados esperados são `status: ok`, `version: 0.1.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs.
+
+`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` fica reservado para migrações futuras. Nenhuma tabela de funcionalidades futuras é criada.
 
 ## Licença
 

@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# VolleyCuts local data and media
+.tmp/
+data/
+logs/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log.*
+*.mp4
+*.mkv
+*.wav
+*.mp3
