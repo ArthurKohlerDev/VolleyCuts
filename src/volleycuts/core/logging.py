@@ -2,26 +2,36 @@
 
 import json
 import logging
-import re
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-_SECRET = re.compile(
-    r"(?i)(token|password|senha|secret|authorization|credential)([\s:=]+)([^\s,;]+)"
+# Only static, reviewed messages may reach the file. Redaction is fail-closed:
+# free text, interpolation, URLs and serialized objects are never emitted.
+_SAFE_MESSAGES = frozenset(
+    {
+        "Application started",
+        "Application stopped",
+        "Database initialization failed",
+        "Unexpected application error",
+    }
 )
 
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        # Never serialize arbitrary extras or exception text, which can contain secrets.
-        message = re.sub(r"(?i)bearer\s+[^\s,;]+", "Bearer [REDACTED]", record.getMessage())
-        message = _SECRET.sub(r"\1\2[REDACTED]", message)
+        # Exception text, stack traces, arbitrary extras and unreviewed messages can
+        # contain secrets in unknown formats. Never render them into application logs.
+        message = record.msg if isinstance(record.msg, str) and not record.args else None
+        if message not in _SAFE_MESSAGES:
+            message = "[REDACTED]"
         return json.dumps(
             {
                 "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
                 "level": record.levelname,
-                "module": record.name,
+                "module": record.name
+                if record.name in {"volleycuts", "volleycuts.web"}
+                else "volleycuts",
                 "message": message,
             },
             ensure_ascii=False,

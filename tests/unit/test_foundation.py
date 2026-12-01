@@ -73,7 +73,10 @@ def test_startup_error_is_explicit(tmp_path):
     file = tmp_path / "not-a-directory"
     file.write_text("x")
     settings = replace(load_settings({}), data_dir=file, log_dir=tmp_path / "logs")
-    with pytest.raises(OSError), TestClient(create_app(settings)):
+    with (
+        pytest.raises(RuntimeError, match="Application startup failed"),
+        TestClient(create_app(settings)),
+    ):
         pass
 
 
@@ -95,7 +98,7 @@ def test_unexpected_error_does_not_expose_details(tmp_path):
 def test_log_format_and_redaction():
     record = logging.LogRecord("volleycuts.test", logging.ERROR, "", 1, "token=abc", (), None)
     data = json.loads(JsonFormatter().format(record))
-    assert data["message"] == "token=[REDACTED]"
+    assert data["message"] == "[REDACTED]"
     assert data["level"] == "ERROR"
-    assert data["module"] == "volleycuts.test"
+    assert data["module"] == "volleycuts"
     assert data["timestamp"]
