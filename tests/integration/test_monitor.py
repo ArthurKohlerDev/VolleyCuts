@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from volleycuts.core.config import load_settings
-from volleycuts.core.events import StreamEnded, StreamStarted
+from volleycuts.core.events import StreamEnded, StreamMonitoringActivated, StreamStarted
 from volleycuts.storage.database import initialize_database
 from volleycuts.storage.monitor import MonitorRepository
 from volleycuts.twitch.client import TwitchError
@@ -508,7 +508,7 @@ def test_uncertain_subscription_outcome_checks_listing_once():
     asyncio.run(run())
 
 
-def test_subscription_revocation_ends_monitoring_without_falsely_ending_stream(tmp_path):
+def test_subscription_revocation_preserves_helix_monitoring(tmp_path):
     class Revoked:
         def __init__(self, auth, on_event):
             self.on_event = on_event
@@ -526,9 +526,10 @@ def test_subscription_revocation_ends_monitoring_without_falsely_ending_stream(t
         auth.live = stream()
         await monitor.start()
         await asyncio.sleep(0.15)
-        assert monitor.state == "AUTH_REQUIRED" and repo.active("11") is not None
-        assert repo.active("11")["interruption_reason"] == "subscription_revoked"
-        assert monitor.worker is None
+        assert monitor.state == "DEGRADED" and repo.active("11") is not None
+        assert monitor.status()["eventsub_state"] == "BLOCKED"
+        assert monitor.worker is not None
+        await monitor.stop()
 
     asyncio.run(run())
 
@@ -639,7 +640,7 @@ def test_auth_disconnect_stops_monitor_without_ending_live(tmp_path):
         assert app.state.monitor.repo.active("11")["interruption_reason"] == "account_disconnected"
 
 
-def test_subscription_forbidden_stops_retries_without_closing_live(tmp_path):
+def test_subscription_forbidden_blocks_retries_but_keeps_monitoring(tmp_path):
     class ForbiddenSocket:
         def __init__(self, auth, on_event):
             pass
@@ -656,9 +657,10 @@ def test_subscription_forbidden_stops_retries_without_closing_live(tmp_path):
         await monitor.reconcile("11")
         await monitor.start()
         await asyncio.sleep(0.1)
-        assert monitor.state == "ERROR" and monitor.worker is None
+        assert monitor.state == "DEGRADED" and monitor.worker is not None
         assert repo.active("11") is not None
-        assert repo.active("11")["interruption_reason"] == "subscription_rejected"
+        assert monitor.status()["eventsub_error"] == "subscription_rejected"
+        await monitor.stop()
 
     asyncio.run(run())
 
@@ -688,3 +690,312 @@ def test_migration_preserves_existing_unrelated_data(tmp_path):
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT value FROM existing").fetchone() == ("preserved",)
         assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+
+
+def test_restart_reactivates_existing_stream_without_new_history(tmp_path):
+    monitor, auth, repo, _ = make_monitor(tmp_path)
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.start()
+        await asyncio.sleep(0.05)
+        await monitor.stop()
+        events = []
+        restarted = MonitorSupervisor(
+            repo,
+            auth,
+            eventsub_factory=FakeEventSub,
+            normal_interval=100,
+            degraded_interval=100,
+            event_sink=events.append,
+        )
+        await restarted.start()
+        await asyncio.sleep(0.05)
+        await restarted.reconcile("11")
+        activated = [e for e in events if isinstance(e, StreamMonitoringActivated)]
+        assert len(activated) == 1 and activated[0].stream_id == "stream1"
+        assert not any(isinstance(e, StreamStarted) for e in events)
+        assert len(repo.sessions()) == 1
+        await restarted.stop()
+
+    asyncio.run(run())
+
+
+def test_manual_resume_uses_new_activation_for_same_stream(tmp_path):
+    monitor, auth, repo, events = make_monitor(tmp_path)
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.start()
+        await asyncio.sleep(0.05)
+        await monitor.stop()
+        await monitor.start()
+        await asyncio.sleep(0.05)
+        await monitor.reconcile("11")
+        activated = [e for e in events if isinstance(e, StreamMonitoringActivated)]
+        assert len(activated) == 2
+        assert all((e.broadcaster_id, e.stream_id) == ("11", "stream1") for e in activated)
+        assert activated[0].activation_id != activated[1].activation_id
+        assert sum(isinstance(e, StreamStarted) for e in events) == 1
+        assert not any(isinstance(e, StreamEnded) for e in events) and len(repo.sessions()) == 1
+        await monitor.stop()
+
+    asyncio.run(run())
+
+
+def test_helix_recovers_and_reactivates_same_live(tmp_path):
+    monitor, auth, repo, events = make_monitor(tmp_path)
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.reconcile("11")
+        auth.fail = True
+        await monitor.reconcile("11")
+        assert monitor.live_state == "UNKNOWN" and repo.active("11")
+        auth.fail = False
+        await monitor.reconcile("11")
+        await monitor.reconcile("11")
+        activations = [e for e in events if isinstance(e, StreamMonitoringActivated)]
+        assert (
+            len(activations) == 2 and activations[0].activation_id != activations[1].activation_id
+        )
+        assert sum(isinstance(e, StreamStarted) for e in events) == 1
+        assert not any(isinstance(e, StreamEnded) for e in events) and len(repo.sessions()) == 1
+
+    asyncio.run(run())
+
+
+def test_new_live_ends_old_and_activates_new_once(tmp_path):
+    monitor, auth, repo, events = make_monitor(tmp_path)
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream("old")
+        await monitor.reconcile("11")
+        auth.live = stream("new")
+        await monitor.reconcile("11")
+        await monitor.reconcile("11")
+        activations = [e.stream_id for e in events if isinstance(e, StreamMonitoringActivated)]
+        assert activations == ["old", "new"]
+        assert sum(isinstance(e, StreamStarted) for e in events) == 2
+        assert sum(isinstance(e, StreamEnded) for e in events) == 1
+        assert len(repo.sessions()) == 2 and repo.active("11")["stream_id"] == "new"
+
+    asyncio.run(run())
+
+
+def test_websocket_failure_leaves_helix_active_in_degraded_mode(tmp_path):
+    class DownSocket:
+        def __init__(self, auth, on_event):
+            pass
+
+        async def run(self, channel):
+            raise EventSubError("offline")
+
+    monitor, auth, repo, events = make_monitor(tmp_path)
+    monitor.eventsub_factory = DownSocket
+    monitor.degraded_interval = 0.03
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.start()
+        await asyncio.sleep(0.15)
+        assert monitor.state == "DEGRADED" and monitor.live_state == "LIVE"
+        assert monitor.status()["eventsub_state"] == "RETRYING"
+        assert monitor.worker and repo.active("11") and len(repo.sessions()) == 1
+        assert not any(isinstance(e, StreamEnded) for e in events)
+        await monitor.stop()
+
+    asyncio.run(run())
+
+
+def test_rejected_subscription_helix_fallback_and_explicit_retry(tmp_path):
+    class RecoverableSocket:
+        attempts = 0
+        allowed = False
+
+        def __init__(self, auth, on_event):
+            self.on_event = on_event
+
+        async def run(self, channel):
+            self.__class__.attempts += 1
+            if not self.__class__.allowed:
+                raise TwitchError("forbidden")
+            await self.on_event("ready")
+            await asyncio.Event().wait()
+
+    monitor, auth, repo, events = make_monitor(tmp_path)
+    monitor.eventsub_factory = RecoverableSocket
+    monitor.degraded_interval = 0.03
+    polls = []
+    original_get = auth.get_authenticated
+
+    async def counted_get(path, *, params=None):
+        if path == "/helix/streams":
+            polls.append(path)
+        return await original_get(path, params=params)
+
+    auth.get_authenticated = counted_get
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.start()
+        await asyncio.sleep(0.15)
+        assert monitor.state == "DEGRADED" and monitor.live_state == "LIVE"
+        assert monitor.status()["eventsub_state"] == "BLOCKED" and RecoverableSocket.attempts == 1
+        assert repo.active("11") and len(repo.sessions()) == 1
+        assert len(polls) >= 2
+        await monitor.start()
+        await asyncio.sleep(0.1)
+        assert RecoverableSocket.attempts == 2 and monitor.status()["eventsub_state"] == "BLOCKED"
+        RecoverableSocket.allowed = True
+        await monitor.start()
+        await asyncio.sleep(0.1)
+        assert RecoverableSocket.attempts == 3 and monitor.state == "MONITORING"
+        assert monitor.status()["eventsub_state"] == "CONNECTED"
+        assert not any(isinstance(e, StreamEnded) for e in events)
+        assert len([e for e in events if isinstance(e, StreamMonitoringActivated)]) == 2
+        assert len(repo.sessions()) == 1
+        await monitor.stop()
+
+    asyncio.run(run())
+
+
+def test_lost_authorization_stops_helix_without_falsely_ending(tmp_path):
+    class RevokedSocket:
+        def __init__(self, auth, on_event):
+            pass
+
+        async def run(self, channel):
+            await asyncio.sleep(0.05)
+            raise SubscriptionRevoked("authorization_revoked")
+
+    monitor, auth, repo, events = make_monitor(tmp_path)
+    monitor.eventsub_factory = RevokedSocket
+
+    async def validate():
+        await asyncio.sleep(0.01)
+        auth.state = "reauthorization_required"
+
+    auth.validate = validate
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.start()
+        await asyncio.sleep(0.2)
+        assert monitor.state == "AUTH_REQUIRED" and monitor.worker is None
+        assert (
+            repo.active("11")
+            and repo.active("11")["interruption_reason"] == "authentication_unavailable"
+        )
+        assert not any(isinstance(e, StreamEnded) for e in events)
+
+    asyncio.run(run())
+
+
+def test_websocket_recovers_same_stream_with_new_activation(tmp_path, monkeypatch):
+    class FlakySocket:
+        calls = 0
+        drop = None
+
+        def __init__(self, auth, on_event):
+            self.on_event = on_event
+
+        async def run(self, channel):
+            self.__class__.calls += 1
+            await self.on_event("ready")
+            if self.__class__.calls == 1:
+                await self.__class__.drop.wait()
+                raise EventSubError("simulated disconnect")
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr("volleycuts.twitch.monitor.random.uniform", lambda a, b: 0.01)
+    monitor, auth, repo, events = make_monitor(tmp_path)
+    monitor.eventsub_factory = FlakySocket
+    monitor.normal_interval = 0.03
+    monitor.degraded_interval = 0.03
+
+    async def run():
+        FlakySocket.drop = asyncio.Event()
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.start()
+        await asyncio.sleep(0.1)
+        assert monitor.state == "MONITORING"
+        FlakySocket.drop.set()
+        for _ in range(100):
+            if (
+                FlakySocket.calls >= 2
+                and len([e for e in events if isinstance(e, StreamMonitoringActivated)]) >= 2
+            ):
+                break
+            await asyncio.sleep(0.01)
+        activations = [e for e in events if isinstance(e, StreamMonitoringActivated)]
+        assert FlakySocket.calls == 2 and monitor.state == "MONITORING"
+        assert (
+            len(activations) == 2 and activations[0].activation_id != activations[1].activation_id
+        )
+        assert sum(isinstance(e, StreamStarted) for e in events) == 1
+        assert not any(isinstance(e, StreamEnded) for e in events) and len(repo.sessions()) == 1
+        await monitor.stop()
+
+    asyncio.run(run())
+
+
+def test_stopping_blocked_monitor_clears_eventsub_status(tmp_path):
+    class ForbiddenSocket:
+        def __init__(self, auth, on_event):
+            pass
+
+        async def run(self, channel):
+            raise TwitchError("forbidden")
+
+    monitor, auth, _, _ = make_monitor(tmp_path)
+    monitor.eventsub_factory = ForbiddenSocket
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        await monitor.start()
+        await asyncio.sleep(0.05)
+        assert monitor.status()["eventsub_state"] == "BLOCKED"
+        await monitor.stop()
+        assert monitor.status()["eventsub_state"] == "DISABLED"
+
+    asyncio.run(run())
+
+
+def test_degraded_helix_confirms_end_without_eventsub(tmp_path):
+    class ForbiddenSocket:
+        def __init__(self, auth, on_event):
+            pass
+
+        async def run(self, channel):
+            raise TwitchError("forbidden")
+
+    monitor, auth, repo, events = make_monitor(tmp_path)
+    monitor.eventsub_factory = ForbiddenSocket
+
+    async def run():
+        await monitor.configure("player", "just_volleyball", False)
+        auth.live = stream()
+        await monitor.start()
+        await asyncio.sleep(0.1)
+        assert monitor.state == "DEGRADED" and repo.active("11")
+        auth.live = None
+        await monitor.reconcile("11")
+        assert repo.active("11") is not None
+        monitor.offline_since = time.monotonic() - 3
+        await monitor.reconcile("11")
+        assert monitor.state == "DEGRADED" and monitor.live_state == "OFFLINE"
+        assert repo.active("11") is None
+        assert sum(isinstance(e, StreamEnded) for e in events) == 1
+        assert monitor.worker is not None
+        await monitor.stop()
+
+    asyncio.run(run())

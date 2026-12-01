@@ -4,6 +4,7 @@ import asyncio
 import random
 import re
 import time
+import uuid
 from urllib.parse import urlsplit
 
 from volleycuts.core.events import (
@@ -12,6 +13,7 @@ from volleycuts.core.events import (
     MonitoringStarted,
     MonitoringStopped,
     StreamEnded,
+    StreamMonitoringActivated,
     StreamStarted,
 )
 from volleycuts.storage.monitor import MonitorRepository
@@ -76,8 +78,11 @@ class MonitorSupervisor:
         self.offline_since = None
         self.changing = False
         self.stopping = False
-        self.had_connection = False
-        self.revoked = None
+        self.eventsub_interrupted = False
+        self.eventsub_blocked = None
+        self.eventsub_retry = asyncio.Event()
+        self.active_stream = None
+        self.activation_pending = False
 
     def status(self):
         return {
@@ -85,6 +90,16 @@ class MonitorSupervisor:
             "live_state": self.live_state,
             "stream": self.stream,
             "error": self.error,
+            "eventsub_state": (
+                "CONNECTED"
+                if self.socket_ready
+                else "BLOCKED"
+                if self.eventsub_blocked
+                else "RETRYING"
+                if self.worker is not None
+                else "DISABLED"
+            ),
+            "eventsub_error": self.eventsub_blocked,
         }
 
     async def start_app(self):
@@ -166,6 +181,9 @@ class MonitorSupervisor:
 
     async def _start(self, *, manual=True):
         if self.worker is not None:
+            if self.eventsub_blocked and self.auth.state == "connected":
+                # Explicit user action permits one new attempt after a refusal.
+                self.eventsub_retry.set()
             return
         config = self.repo.config()
         if not config:
@@ -181,7 +199,11 @@ class MonitorSupervisor:
             raise MonitorError("Conecte a conta Twitch")
         if manual:
             self.manual_suspended = False
-        self.revoked = None
+        self.eventsub_blocked = None
+        self.eventsub_retry.clear()
+        self.eventsub_interrupted = False
+        self.active_stream = None
+        self.activation_pending = False
         self.state, self.error = "CONNECTING", None
         self.worker = asyncio.create_task(self._run(config["broadcaster_id"]))
         self.event_sink(MonitoringStarted(config["broadcaster_id"]))
@@ -206,7 +228,11 @@ class MonitorSupervisor:
             self.state, self.live_state, self.stream = "DISABLED", "UNKNOWN", None
             self.error = None
             self.offline_observations, self.offline_since = 0, None
+            self.active_stream, self.activation_pending = None, False
             self.socket_ready = False
+            self.eventsub_blocked = None
+            self.eventsub_retry.clear()
+            self.eventsub_interrupted = False
         finally:
             self.stopping = False
 
@@ -215,9 +241,12 @@ class MonitorSupervisor:
             was_degraded = not self.socket_ready
             self.socket_ready = True
             config = self.repo.config()
-            if was_degraded and self.had_connection and config:
+            if was_degraded and self.eventsub_interrupted and config:
                 self.event_sink(MonitoringRecovered(config["broadcaster_id"]))
-            self.had_connection = True
+                if self.active_stream:
+                    self.activation_pending = True
+            self.eventsub_blocked = None
+            self.eventsub_interrupted = False
         elif kind == "revocation":
             self.socket_ready = False
             self.error = "Assinatura EventSub revogada"
@@ -237,34 +266,42 @@ class MonitorSupervisor:
                 raise
             except SubscriptionRevoked as exc:
                 self.socket_ready = False
-                self.revoked = exc.status
-                self.manual_suspended = True
-                self.repo.interrupt(channel, "subscription_revoked")
+                self.eventsub_interrupted = True
+                self.eventsub_blocked = "subscription_revoked"
                 self.wake.set()
-                return
+                if exc.status == "authorization_revoked":
+                    # Revocation of this subscription does not by itself prove that
+                    # the authenticated user's Helix token is invalid.
+                    try:
+                        await self.auth.validate()
+                    except Exception:
+                        pass
+                    finally:
+                        # Auth validation may complete after the first wakeup.
+                        self.wake.set()
+                # No automatic re-subscription after a refusal or revocation.
+                await self.eventsub_retry.wait()
+                self.eventsub_retry.clear()
+                self.eventsub_blocked = None
             except TwitchError as exc:
                 if exc.kind in {"forbidden", "bad_request"}:
                     self.socket_ready = False
-                    self.revoked = "subscription_rejected"
-                    self.manual_suspended = True
-                    self.repo.interrupt(channel, "subscription_rejected")
+                    self.eventsub_interrupted = True
+                    self.eventsub_blocked = "subscription_rejected"
                     self.wake.set()
-                    return
-                if self.socket_ready:
-                    self.event_sink(MonitoringInterrupted(channel, "connection_lost"))
+                    await self.eventsub_retry.wait()
+                    self.eventsub_retry.clear()
+                    self.eventsub_blocked = None
+                    continue
                 self.socket_ready = False
-                self.repo.interrupt(channel, "connection_lost")
-                self.state = "RECONNECTING"
+                self.eventsub_interrupted = True
                 self.wake.set()
                 failures = min(failures + 1, 6)
                 delay = max(min(2**failures, 60) * random.uniform(0.8, 1.2), exc.retry_after or 0)
                 await asyncio.sleep(delay)
             except Exception:
-                if self.socket_ready:
-                    self.event_sink(MonitoringInterrupted(channel, "connection_lost"))
                 self.socket_ready = False
-                self.repo.interrupt(channel, "connection_lost")
-                self.state = "RECONNECTING"
+                self.eventsub_interrupted = True
                 self.wake.set()
                 failures = min(failures + 1, 6)
                 await asyncio.sleep(min(2**failures, 60) * random.uniform(0.8, 1.2))
@@ -274,17 +311,6 @@ class MonitorSupervisor:
         self.eventsub_task = socket
         try:
             while True:
-                if self.revoked:
-                    self.state = (
-                        "AUTH_REQUIRED" if self.revoked == "authorization_revoked" else "ERROR"
-                    )
-                    self.live_state = "UNKNOWN"
-                    self.error = (
-                        "Assinatura EventSub recusada"
-                        if self.revoked == "subscription_rejected"
-                        else "Assinatura EventSub revogada"
-                    )
-                    return
                 if self.auth.state in {
                     "disconnected",
                     "reauthorization_required",
@@ -298,7 +324,9 @@ class MonitorSupervisor:
                 if self.auth.state == "connected":
                     await self.reconcile(channel)
                 else:
-                    self.state, self.live_state = "RECONNECTING", "UNKNOWN"
+                    if self.active_stream:
+                        self.activation_pending = True
+                    self.state, self.live_state, self.stream = "RECONNECTING", "UNKNOWN", None
                 try:
                     await asyncio.wait_for(
                         self.wake.wait(),
@@ -360,6 +388,7 @@ class MonitorSupervisor:
                     if active and active["stream_id"] != stream["id"]:
                         self.repo.confirmed_offline(active["id"])
                         self.event_sink(StreamEnded(active["stream_id"], channel))
+                        self.active_stream, self.activation_pending = None, False
                     if self.repo.observe(stream):
                         self.event_sink(StreamStarted(stream["id"], channel))
                     # Never resurrect a session already confirmed offline from a stale response.
@@ -369,6 +398,16 @@ class MonitorSupervisor:
                     else:
                         self.stream = {key: stream[key] for key in required + ("viewer_count",)}
                         self.live_state = "LIVE"
+                        key = (channel, stream["id"])
+                        if self.active_stream != key or self.activation_pending:
+                            self.event_sink(
+                                StreamMonitoringActivated(
+                                    stream_id=stream["id"],
+                                    broadcaster_id=channel,
+                                    activation_id=uuid.uuid4().hex,
+                                )
+                            )
+                            self.active_stream, self.activation_pending = key, False
                     self.offline_observations, self.offline_since = 0, None
                 else:
                     self.offline_observations += 1
@@ -383,12 +422,15 @@ class MonitorSupervisor:
                         if active:
                             self.repo.confirmed_offline(active["id"])
                             self.event_sink(StreamEnded(active["stream_id"], channel))
+                        self.active_stream, self.activation_pending = None, False
                         self.stream, self.live_state = None, "OFFLINE"
-                self.state = "MONITORING" if self.socket_ready else "RECONNECTING"
+                self.state = "MONITORING" if self.socket_ready else "DEGRADED"
                 if self.live_state == "OFFLINE":
-                    self.state = "WAITING" if self.socket_ready else "RECONNECTING"
+                    self.state = "WAITING" if self.socket_ready else "DEGRADED"
                 self.error = None
             except (TwitchError, MonitorError, KeyError, TypeError, ValueError):
+                if self.active_stream:
+                    self.activation_pending = True
                 self.offline_observations, self.offline_since = 0, None
                 self.live_state, self.stream = "UNKNOWN", None
                 self.error = "Não foi possível consultar a transmissão"

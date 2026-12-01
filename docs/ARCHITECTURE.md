@@ -48,3 +48,9 @@ Python, FastAPI, Streamlink, FFmpeg, OpenCV, Tesseract, SQLite, Pytest, GitHub A
 ## Fundação do monitoramento 0.3.0 — em revisão
 
 `MonitorSupervisor` mantém estados operacionais e estado da live separados, serializa configuração e reconciliação e emite eventos internos para fases futuras. `EventSub` controla sockets, keepalive, deduplicação e handoff; notificações provocam consulta Helix, que decide o histórico. A primeira migração SQLite transacional cria apenas `monitor_config` e `stream_sessions`. Encerramento registrado é uma observação local, não timestamp exato da Twitch. Nenhum módulo de captura é iniciado.
+
+## Estabilização 03.1 — em revisão
+
+O histórico identifica uma transmissão por `(broadcaster_id, stream_id)`, enquanto `StreamMonitoringActivated` indica uma ativação da observação atual. Uma nova ativação tem `activation_id` próprio e não representa início ou fim da live; consumidores devem deduplicar por ID de ativação e decidir pela identidade estável da transmissão se já possuem trabalho em andamento. Reinício, retomada e recuperação podem gerar nova ativação para a mesma live. Eventos são em memória, sem garantia de entrega persistente.
+
+Sem EventSub, o supervisor continua consultando Helix e informa `DEGRADED`. Após recusa ou revogação, uma nova tentativa EventSub depende de ação explícita do usuário. A perda efetiva da autorização encerra a observação sem registrar fim da live.

@@ -2,6 +2,8 @@
 
 ## 0.3.0 — em revisão
 
+- Missão 03.1: ativações idempotentes para lives já conhecidas e contingência Helix durante falhas do EventSub.
+
 - Monitoramento de um canal via Helix e EventSub WebSocket, com reconciliação e histórico SQLite.
 - Configuração e controle locais; integração Twitch real ainda não homologada.
 

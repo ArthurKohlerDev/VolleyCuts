@@ -10,6 +10,20 @@ class StreamStarted:
 
 
 @dataclass(frozen=True)
+class StreamMonitoringActivated:
+    """A confirmed live is available to consumers for this monitoring activation.
+
+    ``(broadcaster_id, stream_id)`` identifies the live across restarts;
+    ``activation_id`` identifies this delivery epoch. Consumers should make their
+    activation operation idempotent and must not interpret this as a new Twitch live.
+    """
+
+    stream_id: str
+    broadcaster_id: str
+    activation_id: str
+
+
+@dataclass(frozen=True)
 class StreamEnded:
     stream_id: str
     broadcaster_id: str

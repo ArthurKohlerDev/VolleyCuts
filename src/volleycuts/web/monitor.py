@@ -20,7 +20,7 @@ async function monitorRefresh(){try{const [c,s,h]=await Promise.all(['/api/v1/mo
 if(c.config && !monitorFormLoaded){document.getElementById('channel').value=c.config.login;document.getElementById('profile').value=c.config.game_profile;document.getElementById('auto').checked=Boolean(c.config.auto_monitor);monitorFormLoaded=true;}
 ci.textContent=c.config ? c.config.display_name+' (@'+c.config.login+')' : 'Nenhum canal configurado.';
 const av=document.getElementById('channel-avatar');av.hidden=!c.config || !c.config.profile_image_url;if(!av.hidden)av.src=c.config.profile_image_url;
-ms.textContent='Monitor: '+s.state+(s.error?' — '+s.error:'');
+ms.textContent='Monitor: '+s.state+' — EventSub: '+s.eventsub_state+(s.eventsub_error?' (indisponível; selecione Iniciar para tentar novamente)':'')+(s.error?' — '+s.error:'');
 if(s.stream){const seconds=Math.max(0,Math.floor((Date.now()-Date.parse(s.stream.started_at))/1000));
 live.textContent='AO VIVO: '+s.stream.title+' — '+s.stream.game_name+' — '+s.stream.viewer_count+' espectadores — '+Math.floor(seconds/60)+' min';}
 else live.textContent='Transmissão: '+s.live_state;
