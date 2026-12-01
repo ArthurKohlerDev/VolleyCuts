@@ -17,12 +17,16 @@ from volleycuts.storage.clips import ClipRepository
 from volleycuts.storage.database import initialize_database
 from volleycuts.storage.monitor import MonitorRepository
 from volleycuts.storage.credentials import DPAPIStore
+from volleycuts.storage.capture import CaptureStore
+from volleycuts.capture.service import CaptureService
+from volleycuts.capture.rendering import LocalClipService
 from volleycuts.twitch.client import TwitchClient
 from volleycuts.twitch.session import AuthSession
 from volleycuts.twitch.monitor import MonitorSupervisor
 from volleycuts.web.auth import router_for
 from volleycuts.web.monitor import monitor_router
 from volleycuts.web.clips import router_for_clips
+from volleycuts.web.capture import capture_router
 
 
 class SafeFastAPI(FastAPI):
@@ -66,6 +70,18 @@ def create_app(
     clip_manager = ClipManager(
         ClipRepository(config.data_dir / "volleycuts.sqlite3"), session, supervisor, config.data_dir
     )
+    capture_service = CaptureService(
+        CaptureStore(config.data_dir / "volleycuts.sqlite3"),
+        supervisor,
+        config.data_dir,
+        environment=config.environment,
+    )
+    local_clips = LocalClipService(
+        capture_service,
+        ClipRepository(config.data_dir / "volleycuts.sqlite3"),
+        config.data_dir,
+    )
+    supervisor.event_sink = capture_service.on_monitor_event
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -75,6 +91,8 @@ def create_app(
             await session.start()
             await supervisor.start_app()
             await clip_manager.start()
+            await capture_service.start()
+            await local_clips.start()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -85,6 +103,8 @@ def create_app(
             raise RuntimeError("Application shutdown failed") from None
         finally:
             try:
+                await local_clips.close()
+                await capture_service.close()
                 await clip_manager.close()
                 await supervisor.close()
                 await session.close()
@@ -96,16 +116,21 @@ def create_app(
     app = SafeFastAPI(title=config.name, version=config.version, lifespan=lifespan)
     app.state.monitor = supervisor
     app.state.clips = clip_manager
+    app.state.capture = capture_service
     app.include_router(
         router_for(session, config.port, lambda: supervisor.stop(reason="account_disconnected"))
     )
     app.include_router(monitor_router(supervisor))
     app.include_router(router_for_clips(clip_manager))
+    app.state.local_clips = local_clips
+    app.include_router(capture_router(capture_service, local_clips))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
         path = request.url.path
-        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips")):
+        if path == "/" or path.startswith(
+            ("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips", "/api/v1/capture/")
+        ):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
             hosts = request.headers.getlist("host")
             origin = request.headers.get("origin")
@@ -131,7 +156,9 @@ def create_app(
                         status_code=403, content={"detail": "Requisição não autorizada"}
                     )
         response = await call_next(request)
-        if path == "/" or path.startswith(("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips")):
+        if path == "/" or path.startswith(
+            ("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips", "/api/v1/capture/")
+        ):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Content-Type-Options"] = "nosniff"

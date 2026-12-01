@@ -64,4 +64,151 @@ def initialize_database(data_dir: Path) -> Path:
                         "ALTER TABLE clips ADD COLUMN request_ttl_seconds INTEGER NOT NULL DEFAULT 30"
                     )
                     connection.execute("PRAGMA user_version = 3")
+            version = 3
+        if version == 3:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 3:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_config (
+                        id INTEGER PRIMARY KEY CHECK (id=1), enabled INTEGER NOT NULL DEFAULT 0,
+                        consent INTEGER NOT NULL DEFAULT 0, auto_start INTEGER NOT NULL DEFAULT 0,
+                        quality TEXT NOT NULL DEFAULT '720p60', buffer_seconds INTEGER NOT NULL DEFAULT 180,
+                        max_bytes INTEGER NOT NULL DEFAULT 536870912, min_free_bytes INTEGER NOT NULL DEFAULT 1073741824,
+                        directory TEXT NOT NULL DEFAULT ''
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_segments (
+                        id INTEGER PRIMARY KEY, stream_id TEXT NOT NULL, broadcaster_id TEXT NOT NULL,
+                        epoch TEXT NOT NULL, sequence INTEGER NOT NULL, relative_path TEXT NOT NULL UNIQUE,
+                        size INTEGER NOT NULL, video_codec TEXT NOT NULL, audio_codec TEXT NOT NULL,
+                        video_start REAL NOT NULL, video_end REAL NOT NULL,
+                        audio_start REAL NOT NULL, audio_end REAL NOT NULL, duration REAL NOT NULL,
+                        integrity TEXT NOT NULL, observed_at TEXT NOT NULL, utc_start TEXT,
+                        monotonic_start REAL, UNIQUE(epoch,sequence)
+                    )""")
+                    connection.execute("INSERT OR IGNORE INTO capture_config(id) VALUES(1)")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_segments ON capture_segments(epoch,sequence)"
+                    )
+                    connection.execute("PRAGMA user_version = 4")
+            version = 4
+        if version == 4:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 4:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_roots (
+                        id INTEGER PRIMARY KEY, directory TEXT NOT NULL UNIQUE,
+                        created_at TEXT NOT NULL, removed_segments INTEGER NOT NULL DEFAULT 0,
+                        removed_bytes INTEGER NOT NULL DEFAULT 0,
+                        removed_seconds REAL NOT NULL DEFAULT 0
+                    )""")
+                    columns = {
+                        row[1] for row in connection.execute("PRAGMA table_info(capture_segments)")
+                    }
+                    additions = (
+                        ("storage_root_id", "INTEGER"),
+                        ("retention_state", "TEXT NOT NULL DEFAULT 'ACTIVE'"),
+                        ("timeline_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+                        ("timeline_group", "TEXT"),
+                        ("width", "INTEGER"),
+                        ("height", "INTEGER"),
+                        ("sample_rate", "INTEGER"),
+                        ("channels", "INTEGER"),
+                    )
+                    for name, definition in additions:
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE capture_segments ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_retention ON capture_segments(retention_state,observed_at,id)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_group ON capture_segments(timeline_group,video_start)"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_reservations (
+                        token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+                        owner_pid INTEGER NOT NULL
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_reservation_segments (
+                        token TEXT NOT NULL, segment_id INTEGER NOT NULL,
+                        PRIMARY KEY(token,segment_id),
+                        FOREIGN KEY(token) REFERENCES capture_reservations(token) ON DELETE CASCADE,
+                        FOREIGN KEY(segment_id) REFERENCES capture_segments(id) ON DELETE CASCADE
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_reservation_segment ON capture_reservation_segments(segment_id)"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_epochs (
+                        epoch TEXT PRIMARY KEY, stream_id TEXT NOT NULL, broadcaster_id TEXT NOT NULL,
+                        last_sequence INTEGER NOT NULL, last_video_end REAL NOT NULL,
+                        last_audio_end REAL NOT NULL, codec_signature TEXT NOT NULL,
+                        timeline_group TEXT NOT NULL, gaps INTEGER NOT NULL DEFAULT 0,
+                        overlaps INTEGER NOT NULL DEFAULT 0, regressions INTEGER NOT NULL DEFAULT 0,
+                        format_changes INTEGER NOT NULL DEFAULT 0
+                    )""")
+                    connection.execute("PRAGMA user_version = 5")
+            version = 5
+        if version == 5:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 5:
+                    columns = {
+                        row[1]
+                        for row in connection.execute("PRAGMA table_info(capture_reservations)")
+                    }
+                    additions = (
+                        ("owner_instance_id", "TEXT"),
+                        ("owner_process_started_at", "TEXT"),
+                    )
+                    for name, definition in additions:
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE capture_reservations ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute("PRAGMA user_version = 6")
+            version = 6
+        if version == 6:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 6:
+                    columns = {row[1] for row in connection.execute("PRAGMA table_info(clips)")}
+                    additions = (
+                        ("capture_epoch", "TEXT"),
+                        ("timeline_group", "TEXT"),
+                        ("requested_start", "REAL"),
+                        ("requested_end", "REAL"),
+                        ("actual_start", "REAL"),
+                        ("actual_end", "REAL"),
+                        ("video_codec", "TEXT"),
+                        ("audio_codec", "TEXT"),
+                        ("width", "INTEGER"),
+                        ("height", "INTEGER"),
+                    )
+                    for name, definition in additions:
+                        if name not in columns:
+                            connection.execute(f"ALTER TABLE clips ADD COLUMN {name} {definition}")
+                    connection.execute(
+                        "UPDATE clips SET origin='TWITCH_OFFICIAL' WHERE origin!='LOCAL_CAPTURE'"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS local_render_jobs (
+                        id TEXT PRIMARY KEY, request_key TEXT NOT NULL UNIQUE,
+                        mode TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL, broadcaster_id TEXT NOT NULL,
+                        stream_id TEXT NOT NULL, epoch TEXT NOT NULL, timeline_group TEXT NOT NULL,
+                        start_pts REAL NOT NULL, end_pts REAL NOT NULL, event_pts REAL,
+                        reservation_token TEXT, error_category TEXT,
+                        cancel_requested INTEGER NOT NULL DEFAULT 0,
+                        segment_count INTEGER NOT NULL DEFAULT 0, actual_start REAL,
+                        actual_end REAL, render_seconds REAL, rendered_duration REAL,
+                        file_size INTEGER, width INTEGER, height INTEGER,
+                        FOREIGN KEY(id) REFERENCES clips(id) ON DELETE CASCADE
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_local_render_queue ON local_render_jobs(state,created_at)"
+                    )
+                    connection.execute("PRAGMA user_version = 7")
     return path

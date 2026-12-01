@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 — em revisão
+
+- Missão 05.3: extração MP4 por últimos segundos ou pré/pós-evento, fila persistente limitada, cancelamento e biblioteca unificada.
+- Migração SQLite 7: metadados dos cortes locais e recuperação de publicação interrompida.
+- Missão 05.3 — correção crítica antes da exportação: recuperação de reservas não destrutiva no Windows, com identidade do processo e preservação de estado indeterminado.
+- Missão 05.2: buffer circular com retenção por bytes/duração, reservas internas, recuperação por raiz persistida e leitura incremental de segmentos.
+- Migração SQLite 5: associação segura do segmento ao diretório, estado temporal e leases de leitura; registros legados sem raiz ficam preservados.
+- Migração SQLite 6: ID da instância proprietária e identidade de criação do processo para detectar PID reutilizado sem encerrá-lo.
+- Validação assíncrona limitada, watchdog por avanço real de PTS e processos auxiliares sob o mesmo Job Object.
+- Métricas do buffer na API local e interface provisória; teste de endurance de 10 minutos com fonte sintética.
+
 ## 0.4.0 — em revisão
 
 - Missão 04.1: expiração de solicitações não enviadas, capacidade separada para download manual e novas tentativas por ID oficial.

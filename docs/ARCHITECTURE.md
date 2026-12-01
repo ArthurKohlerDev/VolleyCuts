@@ -54,3 +54,8 @@ Python, FastAPI, Streamlink, FFmpeg, OpenCV, Tesseract, SQLite, Pytest, GitHub A
 O histórico identifica uma transmissão por `(broadcaster_id, stream_id)`, enquanto `StreamMonitoringActivated` indica uma ativação da observação atual. Uma nova ativação tem `activation_id` próprio e não representa início ou fim da live; consumidores devem deduplicar por ID de ativação e decidir pela identidade estável da transmissão se já possuem trabalho em andamento. Reinício, retomada e recuperação podem gerar nova ativação para a mesma live. Eventos são em memória, sem garantia de entrega persistente.
 
 Sem EventSub, o supervisor continua consultando Helix e informa `DEGRADED`. Após recusa ou revogação, uma nova tentativa EventSub depende de ação explícita do usuário. A perda efetiva da autorização encerra a observação sem registrar fim da live.
+
+
+## Extração local 05.3 — em revisão
+
+`LocalClipService` consome a linha temporal validada pelo `CaptureService` e mantém uma fila SQLite limitada, independente da criação oficial na Twitch. Janelas anteriores ao evento são reservadas imediatamente; a mesma reserva é estendida para receber mídia posterior. Um worker renderiza uma janela por vez e renova a proteção até encerrar os processos. `RenderJobRepository` atualiza o job e sua entrada na biblioteca `clips` em transações. A origem distingue `LOCAL_CAPTURE` de `TWITCH_OFFICIAL`; os endpoints de mídia, revisão e download são compartilhados. Migração 7 preserva os registros anteriores. O arquivo temporário passa por probe e decodificação antes do rename; reinício recupera publicações validadas ou falha trabalhos interrompidos sem replay.
