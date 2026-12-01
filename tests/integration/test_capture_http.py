@@ -68,6 +68,11 @@ def test_capture_controls_are_local_consent_gated_and_hide_paths(tmp_path):
         assert str(private_directory) not in saved.text
         assert str(private_directory) not in client.get("/api/v1/capture/config").text
         assert client.get("/api/v1/capture/status").status_code == 200
+        buffer = client.get("/api/v1/capture/buffer")
+        assert buffer.status_code == 200
+        assert buffer.json()["duration_seconds"] == 0
+        assert buffer.json()["retention_state"] == "WITHIN_LIMITS"
+        assert str(private_directory) not in buffer.text
         assert client.get("/api/v1/capture/segments").json() == {"segments": []}
         assert client.post("/api/v1/capture/start", headers=headers, json={}).status_code == 409
         assert client.post("/api/v1/capture/stop", headers=headers, json={}).status_code == 200

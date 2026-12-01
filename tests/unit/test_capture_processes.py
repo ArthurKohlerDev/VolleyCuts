@@ -61,7 +61,6 @@ def test_windows_job_object_terminates_descendants():
         child_pid = int(await asyncio.wait_for(process.stdout.readline(), timeout=5))
         await asyncio.sleep(0.1)  # Let the child inherit the assigned Job Object.
         await tree.close(grace=0.1)
-        await process.stdout.read()
         await stderr_task
 
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)

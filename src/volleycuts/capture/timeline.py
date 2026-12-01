@@ -25,6 +25,7 @@ class Segment:
     relative_path: str
     size: int
     codec_signature: str
+    timeline_group: str | None = None
 
     def __post_init__(self):
         if (
@@ -70,7 +71,11 @@ class Timeline:
                     if (
                         segment.stream_id != previous.stream_id
                         or segment.broadcaster_id != previous.broadcaster_id
-                        or segment.sequence <= previous.sequence
+                    ):
+                        raise TimelineError("discontinuous epoch")
+                    same_group = segment.timeline_group == previous.timeline_group
+                    if same_group and (
+                        segment.sequence <= previous.sequence
                         or segment.start_pts < previous.start_pts
                     ):
                         raise TimelineError("discontinuous epoch")
@@ -96,6 +101,7 @@ class Timeline:
                     current.sequence != previous.sequence + 1
                     or abs(current.start_pts - previous.end_pts) > self.gap_tolerance
                     or current.codec_signature != previous.codec_signature
+                    or current.timeline_group != previous.timeline_group
                 ):
                     raise TimelineError("window crosses discontinuity")
             for item in selected:
@@ -125,6 +131,17 @@ class Timeline:
             if self._reservations.get((item.epoch, item.sequence)):
                 raise TimelineError("oldest segment reserved")
             return self._segments.pop(0)
+
+    def evict(self, segment: Segment) -> None:
+        """Remove one indexed segment after its managed file is safely removed."""
+        with self._lock:
+            key = (segment.epoch, segment.sequence)
+            if self._reservations.get(key):
+                raise TimelineError("segment reserved")
+            try:
+                self._segments.remove(segment)
+            except ValueError:
+                return
 
     def enforce_limits(
         self, *, max_seconds: float, max_bytes: int, remove: Callable[[Segment], None]

@@ -1,6 +1,8 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from volleycuts.capture.service import CaptureService
 from volleycuts.clips.winfiles import managed_capture_epoch
 from volleycuts.core.events import StreamEnded, StreamMonitoringActivated
@@ -37,6 +39,39 @@ def make_service(tmp_path, monitor=None):
         }
     )
     return service
+
+
+def test_segment_callback_does_not_resurrect_stopping_capture(tmp_path):
+    service = make_service(tmp_path)
+    service.state = "STOPPING"
+
+    async def exercise():
+        await service._record_segment(
+            stream_id="456",
+            broadcaster_id="123",
+            epoch="a" * 32,
+            sequence=0,
+            relative_path=f"{'a' * 32}/segment-000000.ts",
+            size=100,
+            video_codec="h264",
+            audio_codec="aac",
+            video_start=0,
+            video_end=2,
+            audio_start=0,
+            audio_end=2,
+            duration=2,
+            integrity="decoded",
+            utc_start=None,
+            monotonic_start=None,
+            root_path=str(tmp_path),
+            width=1280,
+            height=720,
+            sample_rate=48000,
+            channels=2,
+        )
+        assert service.state == "STOPPING"
+
+    asyncio.run(exercise())
 
 
 def test_eventsub_degradation_keeps_auto_capture_idempotent_and_switches_stream(tmp_path):
@@ -110,33 +145,33 @@ def test_revoking_capture_consent_stops_an_active_task(tmp_path):
     asyncio.run(exercise())
 
 
-def test_existing_segments_count_toward_global_provisional_limits(tmp_path):
-    async def exercise():
-        service = make_service(tmp_path)
-        service.store.record(
-            stream_id="456",
-            broadcaster_id="123",
-            epoch="a" * 32,
-            sequence=0,
-            relative_path=f"{'a' * 32}/segment-000000.ts",
-            size=8 * 1024 * 1024,
-            video_codec="h264",
-            audio_codec="aac",
-            video_start=100,
-            video_end=102,
-            audio_start=100,
-            audio_end=102,
-            duration=2,
-            integrity="decoded",
-            utc_start=None,
-            monotonic_start=None,
-        )
-        await service._session(object(), ("123", "456"))
-        assert service.state == "ERROR"
-        assert service.error == "provisional_size_limit"
-        assert service.store.summary()["seconds"] == 2
-
-    asyncio.run(exercise())
+def test_legacy_segments_without_root_are_never_deleted_or_reassigned(tmp_path):
+    service = make_service(tmp_path)
+    service.store.record(
+        stream_id="456",
+        broadcaster_id="123",
+        epoch="a" * 32,
+        sequence=0,
+        relative_path=f"{'a' * 32}/segment-000000.ts",
+        size=8 * 1024 * 1024,
+        video_codec="h264",
+        audio_codec="aac",
+        video_start=100,
+        video_end=102,
+        audio_start=100,
+        audio_end=102,
+        duration=2,
+        integrity="decoded",
+        utc_start=None,
+        monotonic_start=None,
+    )
+    result = service.store.retain(
+        max_seconds=180,
+        max_bytes=8 * 1024 * 1024,
+        remove=lambda _row: pytest.fail("unresolved legacy row was considered removable"),
+    )
+    assert result["blocked"] is False
+    assert service.store.summary()["seconds"] == 2
 
 
 def test_capture_session_reconnects_into_a_new_epoch_after_transient_source_exit(
@@ -182,7 +217,7 @@ def test_capture_session_reconnects_into_a_new_epoch_after_transient_source_exit
                     asyncio.create_task(restore_monitor())
                     self.failure = "source_exited"
                 else:
-                    self.failure = "provisional_duration_limit"
+                    self.failure = "reservation_backpressure"
 
         monkeypatch.setattr(capture_service_module, "CaptureRunner", OneRecoveryRunner)
         service.toolchain = object()
@@ -192,7 +227,7 @@ def test_capture_session_reconnects_into_a_new_epoch_after_transient_source_exit
         assert epochs[0] != epochs[1]
         assert service.reconnections == 1
         assert service.state == "ERROR"
-        assert service.error == "provisional_duration_limit"
+        assert service.error == "reservation_backpressure"
 
     asyncio.run(exercise())
 

@@ -49,6 +49,33 @@ def capture_router(service):
         except CaptureServiceError as exc:
             return JSONResponse(status_code=503, content={"detail": exc.category})
 
+    @router.get("/api/v1/capture/buffer")
+    async def buffer():
+        try:
+            value = await asyncio.to_thread(service.status)
+            return {
+                "duration_seconds": value["buffer_seconds"],
+                "continuous_seconds": value["continuous_seconds"],
+                "bytes": value["buffer_bytes"],
+                "managed_bytes": value["managed_bytes"],
+                "validation_pending_bytes": value["validation_pending_bytes"],
+                "segments": value["segments"],
+                "reserved_segments": value["reserved_segments"],
+                "validation_pending": value["validation_pending"],
+                "limit_seconds": value["buffer_limit_seconds"],
+                "limit_bytes": value["buffer_limit_bytes"],
+                "gaps_detected": value["gaps_detected"],
+                "overlaps_detected": value["overlaps_detected"],
+                "pts_resets_detected": value["pts_resets_detected"],
+                "format_changes_detected": value["format_changes_detected"],
+                "free_bytes": value["free_bytes"],
+                "retention_state": value["retention_state"],
+                "removed_segments": value["removed_segments"],
+                "removed_bytes": value["removed_bytes"],
+            }
+        except CaptureServiceError as exc:
+            return JSONResponse(status_code=503, content={"detail": exc.category})
+
     @router.post("/api/v1/capture/start")
     async def start():
         try:

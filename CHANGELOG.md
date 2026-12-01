@@ -2,7 +2,10 @@
 
 ## 0.5.0 — em desenvolvimento
 
-- Contratos preliminares de fonte, linha temporal e diagnóstico de dependências; captura e renderização ainda não implementadas.
+- Missão 05.2: buffer circular com retenção por bytes/duração, reservas internas, recuperação por raiz persistida e leitura incremental de segmentos.
+- Migração SQLite 5: associação segura do segmento ao diretório, estado temporal e leases de leitura; registros legados sem raiz ficam preservados.
+- Validação assíncrona limitada, watchdog por avanço real de PTS e processos auxiliares sob o mesmo Job Object.
+- Métricas do buffer na API local e interface provisória; teste de endurance de 10 minutos com fonte sintética.
 
 ## 0.4.0 — em revisão
 

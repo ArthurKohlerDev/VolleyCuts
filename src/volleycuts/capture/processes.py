@@ -12,6 +12,73 @@ class ProcessError(Exception):
     """Sanitized subprocess failure; commands and output are never included."""
 
 
+class _WindowsReader:
+    def __init__(self, stream):
+        self.stream = stream
+
+    async def read(self, size=-1):
+        return await asyncio.to_thread(self.stream.read, size)
+
+    async def readline(self):
+        return await asyncio.to_thread(self.stream.readline)
+
+
+class _WindowsWriter:
+    def __init__(self, stream):
+        self.stream = stream
+        self.pending = bytearray()
+
+    def write(self, data):
+        self.pending.extend(data)
+
+    async def drain(self):
+        if self.pending:
+            data = bytes(self.pending)
+            self.pending.clear()
+            await asyncio.to_thread(self._write, data)
+
+    def _write(self, data):
+        self.stream.write(data)
+        self.stream.flush()
+
+    def close(self):
+        if self.stream:
+            self.stream.close()
+
+
+class _WindowsProcess:
+    """Async facade over a Job-assigned suspended Popen process and pipe workers."""
+
+    def __init__(self, process):
+        self._process = process
+        self.stdin = _WindowsWriter(process.stdin) if process.stdin else None
+        self.stdout = _WindowsReader(process.stdout) if process.stdout else None
+        self.stderr = _WindowsReader(process.stderr) if process.stderr else None
+
+    @property
+    def pid(self):
+        return self._process.pid
+
+    @property
+    def returncode(self):
+        self._process.poll()
+        return self._process.returncode
+
+    def terminate(self):
+        self._process.terminate()
+
+    def kill(self):
+        self._process.kill()
+
+    async def wait(self):
+        return await asyncio.to_thread(self._process.wait)
+
+    def close_pipes(self):
+        for stream in (self._process.stdin, self._process.stdout, self._process.stderr):
+            if stream:
+                stream.close()
+
+
 class ProcessTree:
     def __init__(self):
         self.processes: list[asyncio.subprocess.Process] = []
@@ -75,6 +142,9 @@ class ProcessTree:
         self.api.CloseHandle.argtypes = [wintypes.HANDLE]
         self.api.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
         self.api.TerminateJobObject.restype = wintypes.BOOL
+        self.ntdll = ctypes.WinDLL("ntdll")
+        self.ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
+        self.ntdll.NtResumeProcess.restype = ctypes.c_long
         job = self.api.CreateJobObjectW(None, None)
         if not job:
             raise ProcessError("process supervision unavailable")
@@ -92,33 +162,56 @@ class ProcessTree:
     ) -> asyncio.subprocess.Process:
         if self.closed or not argv or any(not isinstance(arg, str) for arg in argv):
             raise ProcessError("invalid process request")
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        if os.name == "nt":
-            flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         try:
-            proc = await asyncio.create_subprocess_exec(
-                *argv,
-                stdin=stdin,
-                stdout=stdout,
-                stderr=asyncio.subprocess.PIPE,
-                creationflags=flags,
-                start_new_session=os.name != "nt",
-            )
+            if os.name == "nt":
+                flags = (
+                    getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                    | 0x00000004
+                )
+                raw = subprocess.Popen(
+                    argv,
+                    stdin=stdin,
+                    stdout=stdout,
+                    stderr=subprocess.PIPE,
+                    creationflags=flags,
+                    shell=False,
+                )
+                try:
+                    if not self.api.AssignProcessToJobObject(self.job, raw._handle):
+                        raise ProcessError("process supervision unavailable")
+                    if self.ntdll.NtResumeProcess(raw._handle) != 0:
+                        raise ProcessError("process supervision unavailable")
+                except BaseException:
+                    try:
+                        raw.kill()
+                        raw.wait(timeout=3)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                    for stream in (raw.stdin, raw.stdout, raw.stderr):
+                        if stream:
+                            stream.close()
+                    raise
+                proc = _WindowsProcess(raw)
+            else:
+                proc = await asyncio.create_subprocess_exec(
+                    *argv,
+                    stdin=stdin,
+                    stdout=stdout,
+                    stderr=asyncio.subprocess.PIPE,
+                    start_new_session=True,
+                )
         except (OSError, ValueError):
             raise ProcessError("process start failed") from None
         self.processes.append(proc)
-        if os.name == "nt":
-            handle = self.api.OpenProcess(0x0100 | 0x0001, False, proc.pid)  # SET_QUOTA | TERMINATE
-            if not handle:
-                await self._kill_one(proc)
-                raise ProcessError("process supervision unavailable")
-            try:
-                if not self.api.AssignProcessToJobObject(self.job, handle):
-                    await self._kill_one(proc)
-                    raise ProcessError("process supervision unavailable")
-            finally:
-                self.api.CloseHandle(handle)
         return proc
+
+    def discard(self, proc: asyncio.subprocess.Process) -> None:
+        """Forget a completed helper so long captures keep a bounded process index."""
+        if proc in self.processes:
+            self.processes.remove(proc)
+        if hasattr(proc, "close_pipes"):
+            proc.close_pipes()
 
     async def _kill_one(self, proc):
         if proc.returncode is not None:
@@ -134,6 +227,27 @@ class ProcessTree:
             await asyncio.wait_for(proc.wait(), timeout=3)
         except TimeoutError:
             pass
+
+    async def stop(self, processes, grace: float = 3):
+        """Stop selected pipeline children while keeping the Job Object open for validators."""
+        selected = tuple(processes)
+        for proc in selected:
+            if proc.returncode is None:
+                try:
+                    if os.name == "nt":
+                        proc.terminate()
+                    else:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                except (OSError, ProcessLookupError):
+                    pass
+        if selected:
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*(proc.wait() for proc in selected), return_exceptions=True),
+                    timeout=grace,
+                )
+            except TimeoutError:
+                await asyncio.gather(*(self._kill_one(proc) for proc in selected))
 
     async def close(self, grace: float = 5):
         if self.closed:
@@ -175,6 +289,9 @@ class ProcessTree:
             # KILL_ON_JOB_CLOSE is the crash/abrupt-parent safety net.
             self.api.CloseHandle(self.job)
             self.job = None
+        for proc in self.processes:
+            if hasattr(proc, "close_pipes"):
+                proc.close_pipes()
 
     @property
     def alive(self) -> bool:

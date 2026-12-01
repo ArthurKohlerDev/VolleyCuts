@@ -2,7 +2,7 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status: Missões 01, 02 e 03 em revisão; homologação humana e integração pendentes.**
+**Status: Missões 01–04 e 05.1 em revisão; Missão 05.2 em desenvolvimento no PR #5. Homologação humana e integração pendentes.**
 
 VolleyCuts é um robô local para acompanhar lives da Twitch, detectar momentos relevantes durante a transmissão e preparar vídeos curtos para TikTok, Instagram Reels e YouTube Shorts. O primeiro jogo suportado será Just Volleyball; novos jogos poderão ser adicionados por módulos.
 
@@ -113,7 +113,7 @@ A API local oferece `GET/PUT /api/v1/clips/config`, `POST /api/v1/clips/create`,
 
 ## Captura local (0.5.0, em desenvolvimento)
 
-A captura e os cortes locais ainda não estão disponíveis nesta branch. O estado dos componentes e as instruções das ferramentas estão em [docs/CAPTURE.md](docs/CAPTURE.md).
+A Missão 05.1 adicionou captura sintética local com FFmpeg e indexação SQLite. A Missão 05.2 adiciona retenção circular em bytes e duração, reservas internas de janela, identificação de descontinuidades e métricas no dashboard/API. O buffer inicia em 180 segundos e 512 MiB. Captura exige consentimento e permanece desabilitada por padrão. A validação é feita com mídia sintética; não houve homologação com Twitch real. Consulte [docs/CAPTURE.md](docs/CAPTURE.md) para limites, recuperação, dependências e comando do teste prolongado.
 
 ## Licença
 

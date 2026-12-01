@@ -91,4 +91,62 @@ def initialize_database(data_dir: Path) -> Path:
                         "CREATE INDEX IF NOT EXISTS idx_capture_segments ON capture_segments(epoch,sequence)"
                     )
                     connection.execute("PRAGMA user_version = 4")
+            version = 4
+        if version == 4:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 4:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_roots (
+                        id INTEGER PRIMARY KEY, directory TEXT NOT NULL UNIQUE,
+                        created_at TEXT NOT NULL, removed_segments INTEGER NOT NULL DEFAULT 0,
+                        removed_bytes INTEGER NOT NULL DEFAULT 0,
+                        removed_seconds REAL NOT NULL DEFAULT 0
+                    )""")
+                    columns = {
+                        row[1] for row in connection.execute("PRAGMA table_info(capture_segments)")
+                    }
+                    additions = (
+                        ("storage_root_id", "INTEGER"),
+                        ("retention_state", "TEXT NOT NULL DEFAULT 'ACTIVE'"),
+                        ("timeline_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+                        ("timeline_group", "TEXT"),
+                        ("width", "INTEGER"),
+                        ("height", "INTEGER"),
+                        ("sample_rate", "INTEGER"),
+                        ("channels", "INTEGER"),
+                    )
+                    for name, definition in additions:
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE capture_segments ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_retention ON capture_segments(retention_state,observed_at,id)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_group ON capture_segments(timeline_group,video_start)"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_reservations (
+                        token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+                        owner_pid INTEGER NOT NULL
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_reservation_segments (
+                        token TEXT NOT NULL, segment_id INTEGER NOT NULL,
+                        PRIMARY KEY(token,segment_id),
+                        FOREIGN KEY(token) REFERENCES capture_reservations(token) ON DELETE CASCADE,
+                        FOREIGN KEY(segment_id) REFERENCES capture_segments(id) ON DELETE CASCADE
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_capture_reservation_segment ON capture_reservation_segments(segment_id)"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS capture_epochs (
+                        epoch TEXT PRIMARY KEY, stream_id TEXT NOT NULL, broadcaster_id TEXT NOT NULL,
+                        last_sequence INTEGER NOT NULL, last_video_end REAL NOT NULL,
+                        last_audio_end REAL NOT NULL, codec_signature TEXT NOT NULL,
+                        timeline_group TEXT NOT NULL, gaps INTEGER NOT NULL DEFAULT 0,
+                        overlaps INTEGER NOT NULL DEFAULT 0, regressions INTEGER NOT NULL DEFAULT 0,
+                        format_changes INTEGER NOT NULL DEFAULT 0
+                    )""")
+                    connection.execute("PRAGMA user_version = 5")
     return path

@@ -18,14 +18,16 @@ from volleycuts.core.events import (
 )
 from volleycuts.capture.runner import CaptureFailure, CaptureRunner, Toolchain
 from volleycuts.capture.sources import SyntheticSource, TwitchSource
+from volleycuts.capture.timeline import Lease, Segment, Timeline, TimelineError
 from volleycuts.clips.download import DownloadError, checked_directory
 from volleycuts.clips.winfiles import (
+    ManagedRead,
     UnsafePathError,
     managed_capture_epoch,
     managed_directories,
     remove_temporary,
 )
-from volleycuts.storage.capture import CaptureStore
+from volleycuts.storage.capture import CaptureStorageError, CaptureStore
 
 
 class CaptureServiceError(Exception):
@@ -64,20 +66,28 @@ class CaptureService:
         self._capture_started = None
         self.reconnect_base_seconds = 1.0
         self.reconnect_max_seconds = 30.0
+        self.timeline = Timeline()
+        self._timeline_leases: dict[str, Lease] = {}
+        self._timeline_loaded = False
+        self._timeline_guard = asyncio.Lock()
+        self._retention_state = "WITHIN_LIMITS"
 
     async def start(self):
         # Tools are optional: their absence does not prevent application startup.
         cfg = await asyncio.to_thread(self.store.config)
-        if cfg["enabled"]:
-            try:
-                root = await asyncio.to_thread(self._root, cfg["directory"])
-                await asyncio.to_thread(self._recover_orphans, root)
-            except (CaptureServiceError, OSError, UnsafePathError):
-                self.state, self.error = "ERROR", "storage_recovery_failed"
+        await asyncio.to_thread(self.store.recover_reservations)
+        try:
+            root = await asyncio.to_thread(self._root, cfg["directory"])
+            await asyncio.to_thread(self._recover_all_roots, root)
+        except (CaptureServiceError, OSError, UnsafePathError):
+            self.state, self.error = "ERROR", "storage_recovery_failed"
+        await asyncio.to_thread(self._load_timeline)
+        self._timeline_loaded = True
         self.reconcile_task = asyncio.create_task(self._reconcile_loop())
 
     def _recover_orphans(self, root: Path):
-        registered = self.store.segment_paths()
+        registered = self.store.segment_paths(root_path=str(root))
+        registered.update(self.store.unresolved_segment_paths())
         with managed_directories(root):
             epochs = tuple((root / "originals").iterdir())
             for epoch_dir in epochs:
@@ -93,12 +103,111 @@ class CaptureService:
                         ):
                             remove_temporary(entry)
 
+    def _remove_claimed_segment(self, row: dict):
+        root = Path(row["root_directory"])
+        relative = row["relative_path"]
+        match = re.fullmatch(r"([0-9a-f]{32})/(segment-[0-9]{6}\.ts)", relative)
+        if not match:
+            raise UnsafePathError("invalid managed segment")
+        epoch, filename = match.groups()
+        if not root.exists():
+            raise UnsafePathError("recorded capture root is unavailable")
+        epoch_path = root / "originals" / epoch
+        if not epoch_path.exists():
+            return
+        try:
+            with managed_capture_epoch(root, epoch, create=False) as directory:
+                path = directory / filename
+                if path.exists():
+                    remove_temporary(path)
+        except FileNotFoundError:
+            pass
+
+    def _recover_all_roots(self, current: Path):
+        roots = {
+            str(Path(row["directory"]).resolve()): Path(row["directory"])
+            for row in self.store.roots()
+        }
+        roots[str(current.resolve())] = current
+        for pending in self.store.pending_deletions():
+            try:
+                self._remove_claimed_segment(pending)
+            except (OSError, UnsafePathError):
+                self.store.restore_active(pending["id"])
+                continue
+            self.store.finalize_removal(pending["id"])
+        for root in roots.values():
+            # A removed drive is unavailable, not evidence that its registered files vanished.
+            if not root.exists():
+                continue
+            self._reconcile_registered_root(root)
+            self._recover_orphans(root)
+
+    def _reconcile_registered_root(self, root: Path):
+        with managed_directories(root):
+            rows = self.store.registered_segments_for_root(str(root))
+            for row in rows:
+                match = re.fullmatch(r"([0-9a-f]{32})/(segment-[0-9]{6}\.ts)", row["relative_path"])
+                if not match:
+                    continue
+                epoch, filename = match.groups()
+                epoch_path = root / "originals" / epoch
+                path = epoch_path / filename
+                if not epoch_path.exists() or not path.exists():
+                    if self.store.claim_for_recovery(row["id"]):
+                        self.store.finalize_removal(row["id"])
+                    continue
+                try:
+                    with managed_capture_epoch(root, epoch, create=False) as directory:
+                        opened = ManagedRead(directory / filename)
+                        try:
+                            size = opened.file.seek(0, 2)
+                        finally:
+                            opened.close()
+                except (OSError, UnsafePathError):
+                    raise
+                if size != row["size"] and self.store.claim_for_recovery(row["id"]):
+                    try:
+                        self._remove_claimed_segment(row)
+                    except (OSError, UnsafePathError):
+                        self.store.restore_active(row["id"])
+                        raise
+                    self.store.finalize_removal(row["id"])
+
+    def _load_timeline(self):
+        self.timeline = Timeline()
+        for row in self.store.timeline_rows():
+            try:
+                self.timeline.append(self._timeline_segment(row))
+            except TimelineError:
+                # Stored group boundaries isolate resets; malformed legacy rows remain indexed
+                # in SQLite but are unavailable for reservations.
+                continue
+        self._timeline_loaded = True
+
+    @staticmethod
+    def _timeline_segment(row: dict) -> Segment:
+        return Segment(
+            stream_id=row["stream_id"],
+            broadcaster_id=row["broadcaster_id"],
+            epoch=row["epoch"],
+            sequence=row["sequence"],
+            start_pts=row["video_start"],
+            end_pts=row["video_end"],
+            relative_path=row["relative_path"],
+            size=row["size"],
+            codec_signature=f"{row['video_codec']}/{row['audio_codec']}",
+            timeline_group=row.get("timeline_group"),
+        )
+
     async def close(self):
         if self.reconcile_task:
             self.reconcile_task.cancel()
             await asyncio.gather(self.reconcile_task, return_exceptions=True)
             self.reconcile_task = None
         await self.stop(manual=False)
+        for token in tuple(self._timeline_leases):
+            await self.release_window(token)
 
     def config(self):
         value = self.store.config()
@@ -263,8 +372,17 @@ class CaptureService:
             if self.capture_task and not self.capture_task.done():
                 if self.current_key == key:
                     return
-                self.capture_task.cancel()
-                await asyncio.gather(self.capture_task, return_exceptions=True)
+                self.state = "STOPPING"
+                if self.runner:
+                    self.runner.stopped.set()
+                    try:
+                        await asyncio.wait_for(asyncio.shield(self.capture_task), timeout=30)
+                    except TimeoutError:
+                        self.capture_task.cancel()
+                        await asyncio.gather(self.capture_task, return_exceptions=True)
+                else:
+                    self.capture_task.cancel()
+                    await asyncio.gather(self.capture_task, return_exceptions=True)
             cfg = await asyncio.to_thread(self.store.config)
             if not cfg["enabled"] or not cfg["consent"]:
                 raise CaptureServiceError("consent_required")
@@ -288,13 +406,87 @@ class CaptureService:
             raise CaptureServiceError(self.error or "startup_failed")
 
     async def _record_segment(self, **values):
-        await asyncio.to_thread(self.store.record, **values)
+        recorded = await asyncio.to_thread(self.store.record, **values)
+        if recorded["inserted"]:
+            row = {
+                **values,
+                "timeline_group": recorded["timeline_group"],
+            }
+            try:
+                self.timeline.append(self._timeline_segment(row))
+            except TimelineError:
+                # Storage classification is authoritative; rebuild after this item.
+                await asyncio.to_thread(self._load_timeline)
+        cfg = await asyncio.to_thread(self.store.config)
+        try:
+            retention = await asyncio.to_thread(
+                self.store.retain,
+                max_seconds=cfg["buffer_seconds"],
+                max_bytes=cfg["max_bytes"],
+                remove=self._remove_claimed_segment,
+            )
+            self._retention_state = "BACKPRESSURE" if retention["blocked"] else "WITHIN_LIMITS"
+            for removed in retention["removed"]:
+                try:
+                    self.timeline.evict(
+                        Segment(
+                            removed["stream_id"],
+                            removed["broadcaster_id"],
+                            removed["epoch"],
+                            removed["sequence"],
+                            removed["video_start"],
+                            removed["video_end"],
+                            removed["relative_path"],
+                            removed["size"],
+                            f"{removed['video_codec']}/{removed['audio_codec']}",
+                            removed.get("timeline_group"),
+                        )
+                    )
+                except TimelineError:
+                    await asyncio.to_thread(self._load_timeline)
+        except (OSError, UnsafePathError, CaptureStorageError):
+            self._retention_state = "ERROR"
+            self.error = "retention_failed"
         self._started.set()
         self._capture_started.set_result(
             True
         ) if self._capture_started and not self._capture_started.done() else None
-        self.state = "CAPTURING"
-        self.error = None
+        if self.state not in {"STOPPING", "ERROR", "DISABLED"}:
+            self.state = "CAPTURING"
+            if self._retention_state == "BACKPRESSURE":
+                self.error = "retention_backpressure"
+            elif self._retention_state != "ERROR":
+                self.error = None
+
+    async def _pressure(self, pending_bytes: int) -> bool:
+        cfg = await asyncio.to_thread(self.store.config)
+        try:
+            retained = await asyncio.to_thread(
+                self.store.retain,
+                max_seconds=cfg["buffer_seconds"],
+                max_bytes=cfg["max_bytes"],
+                remove=self._remove_claimed_segment,
+            )
+        except (OSError, UnsafePathError, CaptureStorageError):
+            self._retention_state = "ERROR"
+            self.error = "retention_failed"
+            return False
+        summary = await asyncio.to_thread(self.store.summary)
+        if not retained["blocked"]:
+            self._retention_state = "WITHIN_LIMITS"
+            if self.error in {"retention_backpressure", "retention_failed"}:
+                self.error = None
+            return True
+        byte_margin = max(4 * 1024**2, min(32 * 1024**2, int(cfg["max_bytes"] * 0.1)))
+        second_margin = max(4, int(cfg["buffer_seconds"] * 0.1))
+        pending_segments = self.runner.pending_segments if self.runner else 0
+        hard_bytes = summary["bytes"] + pending_bytes > cfg["max_bytes"] + byte_margin
+        hard_duration = (
+            summary["seconds"] + pending_segments * 2 > cfg["buffer_seconds"] + second_margin
+        )
+        self._retention_state = "BACKPRESSURE"
+        self.error = "retention_backpressure"
+        return not (hard_bytes or hard_duration)
 
     async def _session(self, source, key):
         delay = 1
@@ -303,22 +495,9 @@ class CaptureService:
             epoch = uuid4().hex
             self._epoch = epoch
             cfg = await asyncio.to_thread(self.store.config)
-            summary = await asyncio.to_thread(self.store.summary)
-            remaining_bytes = cfg["max_bytes"] - summary["bytes"]
-            remaining_seconds = cfg["buffer_seconds"] - summary["seconds"]
-            if remaining_bytes <= 0 or remaining_seconds <= 0:
-                failure = (
-                    "provisional_size_limit"
-                    if remaining_bytes <= 0
-                    else "provisional_duration_limit"
-                )
-                self.state, self.error = "ERROR", failure
-                self.failed_key = key
-                self._started.set()
-                return
             try:
                 root = await asyncio.to_thread(self._root, cfg["directory"])
-                await asyncio.to_thread(self._recover_orphans, root)
+                await asyncio.to_thread(self._recover_all_roots, root)
             except (CaptureServiceError, OSError, UnsafePathError):
                 self.state, self.error = "ERROR", "storage_recovery_failed"
                 self.failed_key = key
@@ -335,9 +514,10 @@ class CaptureService:
                 epoch=epoch,
                 sequence=sequence,
                 on_segment=self._record_segment,
-                max_bytes=remaining_bytes,
+                max_bytes=cfg["max_bytes"],
                 min_free_bytes=cfg["min_free_bytes"],
-                max_seconds=remaining_seconds,
+                max_seconds=cfg["buffer_seconds"],
+                on_pressure=self._pressure,
             )
             self.runner = runner
             self.started_monotonic = time.monotonic()
@@ -356,12 +536,9 @@ class CaptureService:
             if runner.first_segment.is_set():
                 delay = self.reconnect_base_seconds
             failure = runner.failure
-            if failure == "provisional_duration_limit":
-                self.state, self.error = "ERROR", failure
-                self.failed_key = key
-                self._started.set()
+            if self.state == "STOPPING" or asyncio.current_task().cancelling():
                 return
-            if failure == "provisional_size_limit" or failure == "disk_reserve":
+            if failure in {"reservation_backpressure", "disk_reserve"}:
                 self.state, self.error = "ERROR", failure
                 self.failed_key = key
                 self._started.set()
@@ -413,17 +590,53 @@ class CaptureService:
                 self.state = "STOPPING"
                 if self.runner:
                     self.runner.stopped.set()
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+                    try:
+                        await asyncio.wait_for(asyncio.shield(task), timeout=30)
+                    except TimeoutError:
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
+                else:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
             self.runner = None
             self.capture_task = None
             if self.state != "ERROR":
                 config = await asyncio.to_thread(self.store.config)
                 self.state = "WAITING_STREAM" if config["enabled"] else "DISABLED"
 
+    async def reserve_window(self, *, epoch: str, start: float, end: float) -> dict:
+        """Internal lease for future media consumers; tokens never enter the local API."""
+        async with self._timeline_guard:
+            if not self._timeline_loaded:
+                await asyncio.to_thread(self._load_timeline)
+        try:
+            reservation = await asyncio.to_thread(
+                self.store.reserve_window, epoch=epoch, start=start, end=end
+            )
+            lease = self.timeline.reserve(epoch, start, end)
+        except (CaptureStorageError, TimelineError):
+            if "reservation" in locals():
+                await asyncio.to_thread(self.store.release_reservation, reservation["token"])
+            raise CaptureServiceError("window_unavailable") from None
+        self._timeline_leases[reservation["token"]] = lease
+        return {
+            "token": reservation["token"],
+            "segments": reservation["segments"],
+        }
+
+    async def release_window(self, token: str) -> bool:
+        lease = self._timeline_leases.pop(token, None)
+        if lease:
+            try:
+                self.timeline.release(lease)
+            except TimelineError:
+                pass
+        return await asyncio.to_thread(self.store.release_reservation, token)
+
     def status(self):
         cfg = self.store.config()
         summary = self.store.summary()
+        timeline = self.store.timeline_stats()
         root = self._root(cfg["directory"])
         try:
             free = shutil.disk_usage(root).free
@@ -442,6 +655,20 @@ class CaptureService:
             "buffer_seconds": summary["seconds"],
             "buffer_bytes": summary["bytes"],
             "segments": summary["segments"],
+            "continuous_seconds": timeline["continuous_seconds"],
+            "reserved_segments": summary["reserved_segments"],
+            "validation_pending": self.runner.validation_pending if self.runner else 0,
+            "validation_pending_bytes": self.runner.pending_bytes if self.runner else 0,
+            "managed_bytes": summary["bytes"] + (self.runner.pending_bytes if self.runner else 0),
+            "buffer_limit_seconds": cfg["buffer_seconds"],
+            "buffer_limit_bytes": cfg["max_bytes"],
+            "gaps_detected": summary["gaps"],
+            "overlaps_detected": summary["overlaps"],
+            "pts_resets_detected": summary["pts_resets"],
+            "format_changes_detected": summary["format_changes"],
+            "retention_state": self._retention_state,
+            "removed_segments": summary["removed_segments"],
+            "removed_bytes": summary["removed_bytes"],
             "free_bytes": free,
             "reconnections": self.reconnections,
         }
