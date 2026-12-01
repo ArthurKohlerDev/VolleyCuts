@@ -1,5 +1,8 @@
 import sqlite3
 import asyncio
+import os
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -70,7 +73,7 @@ def remove_row(row):
             remove_temporary(path)
 
 
-def test_migration_five_preserves_v4_rows_as_unresolved(tmp_path):
+def test_migrations_five_and_six_preserve_v4_rows_as_unresolved(tmp_path):
     database = tmp_path / "volleycuts.sqlite3"
     with sqlite3.connect(database) as connection:
         connection.executescript("""
@@ -92,7 +95,7 @@ def test_migration_five_preserves_v4_rows_as_unresolved(tmp_path):
     initialize_database(tmp_path)
     store = CaptureStore(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         assert (
             connection.execute("SELECT storage_root_id FROM capture_segments").fetchone()[0] is None
         )
@@ -218,6 +221,103 @@ def test_recovery_clears_reservations_from_exited_process(tmp_path):
         )
     assert store.recover_reservations() == 1
     assert store.summary()["reserved_segments"] == 0
+
+
+def test_migration_six_adds_process_identity_without_losing_leases(tmp_path):
+    database = tmp_path / "volleycuts.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.executescript("""
+            CREATE TABLE capture_reservations (
+                token TEXT PRIMARY KEY, created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL, owner_pid INTEGER NOT NULL
+            );
+            INSERT INTO capture_reservations VALUES(
+                'legacy-lease', 'created', 'expires', 12345
+            );
+            PRAGMA user_version=5;
+        """)
+
+    initialize_database(tmp_path)
+
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(capture_reservations)")}
+        assert {"owner_instance_id", "owner_process_started_at"} <= columns
+        assert connection.execute(
+            "SELECT token,owner_pid,owner_instance_id,owner_process_started_at "
+            "FROM capture_reservations"
+        ).fetchone() == ("legacy-lease", 12345, None, None)
+
+
+def test_recovery_preserves_unknown_process_state_and_pid_reuse_is_detected(tmp_path, monkeypatch):
+    import volleycuts.storage.capture as capture_storage
+
+    store, _ = make_store(tmp_path)
+    root = tmp_path / "capture"
+    with managed_directories(root):
+        pass
+    epoch = "f" * 32
+    add_segment(store, root, epoch, 0, 0)
+    lease = store.reserve_window(epoch=epoch, start=0.1, end=1.9)
+    with sqlite3.connect(store.database) as connection:
+        connection.execute(
+            """UPDATE capture_reservations SET owner_pid=?,owner_instance_id=?,
+            owner_process_started_at=? WHERE token=?""",
+            (12345, "other-instance", "win:old-process", lease["token"]),
+        )
+
+    monkeypatch.setattr(capture_storage, "_process_status", lambda _pid: ("indeterminate", None))
+    assert store.recover_reservations() == 0
+    assert store.summary()["reserved_segments"] == 1
+
+    monkeypatch.setattr(
+        capture_storage,
+        "_process_status",
+        lambda _pid: ("active", "win:reused-pid"),
+    )
+    assert store.recover_reservations() == 1
+    assert store.summary()["reserved_segments"] == 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows process inspection contract")
+def test_recovering_live_windows_owner_does_not_terminate_it(tmp_path):
+    from volleycuts.storage.capture import _process_status
+
+    store, _ = make_store(tmp_path)
+    root = tmp_path / "capture"
+    with managed_directories(root):
+        pass
+    epoch = "9" * 32
+    add_segment(store, root, epoch, 0, 0)
+    lease = store.reserve_window(epoch=epoch, start=0.1, end=1.9)
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        state, started_at = _process_status(process.pid)
+        assert state == "active" and started_at
+        with sqlite3.connect(store.database) as connection:
+            connection.execute(
+                """UPDATE capture_reservations SET owner_pid=?,owner_instance_id=?,
+                owner_process_started_at=? WHERE token=?""",
+                (process.pid, "synthetic-child-instance", started_at, lease["token"]),
+            )
+
+        assert store.recover_reservations() == 0
+        assert process.poll() is None
+        assert store.summary()["reserved_segments"] == 1
+
+        process.terminate()
+        process.wait(timeout=5)
+        assert store.recover_reservations() == 1
+        assert store.summary()["reserved_segments"] == 0
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=5)
 
 
 def test_unresolved_legacy_segment_is_never_assigned_to_current_root(tmp_path):

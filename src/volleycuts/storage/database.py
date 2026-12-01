@@ -149,4 +149,24 @@ def initialize_database(data_dir: Path) -> Path:
                         format_changes INTEGER NOT NULL DEFAULT 0
                     )""")
                     connection.execute("PRAGMA user_version = 5")
+            version = 5
+        if version == 5:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 5:
+                    columns = {
+                        row[1]
+                        for row in connection.execute("PRAGMA table_info(capture_reservations)")
+                    }
+                    additions = (
+                        ("owner_instance_id", "TEXT"),
+                        ("owner_process_started_at", "TEXT"),
+                    )
+                    for name, definition in additions:
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE capture_reservations ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute("PRAGMA user_version = 6")
     return path

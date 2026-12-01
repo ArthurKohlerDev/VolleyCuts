@@ -68,7 +68,7 @@ Test-Path .\data\volleycuts.sqlite3
 
 Os resultados esperados são `status: ok`, `version: 0.5.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
 
-`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações de monitoramento e clipes.
+`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações versionadas de monitoramento, clipes e captura (atualmente versão 6).
 
 ## Autenticação Twitch (0.2.0, em revisão)
 

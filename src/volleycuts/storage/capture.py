@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import sys
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,9 +13,109 @@ class CaptureStorageError(RuntimeError):
     """A storage operation could not complete safely."""
 
 
+_PROCESS_INSTANCE_ID = uuid4().hex
+
+
+def _windows_process_status(pid: int) -> tuple[str, str | None]:
+    """Inspect a Windows process without sending it a signal."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.GetProcessTimes.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME),
+    ]
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    # SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION are read-only rights.
+    handle = kernel32.OpenProcess(0x00100000 | 0x1000, False, pid)
+    if not handle:
+        # ERROR_INVALID_PARAMETER means the PID does not identify a process.
+        if ctypes.get_last_error() == 87:
+            return "exited", None
+        return "indeterminate", None
+
+    try:
+        wait_result = kernel32.WaitForSingleObject(handle, 0)
+        if wait_result == 0:
+            return "exited", None
+        if wait_result != 0x102:
+            return "indeterminate", None
+
+        created, exited, kernel_time, user_time = (
+            wintypes.FILETIME(),
+            wintypes.FILETIME(),
+            wintypes.FILETIME(),
+            wintypes.FILETIME(),
+        )
+        if not kernel32.GetProcessTimes(
+            handle,
+            ctypes.byref(created),
+            ctypes.byref(exited),
+            ctypes.byref(kernel_time),
+            ctypes.byref(user_time),
+        ):
+            return "indeterminate", None
+        created_at = (created.dwHighDateTime << 32) | created.dwLowDateTime
+        return "active", f"win:{created_at}"
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _posix_process_start(pid: int) -> str | None:
+    """Return a PID-reuse-resistant process start token where the OS exposes one."""
+    if sys.platform.startswith("linux"):
+        try:
+            fields = Path(f"/proc/{pid}/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()
+            return f"linux:{fields[19]}"  # field 22 (starttime), after fields 1–2
+        except (IndexError, OSError, UnicodeError):
+            return None
+    return None
+
+
+def _process_status(pid: int) -> tuple[str, str | None]:
+    """Return active/exited/indeterminate and a creation token without terminating it."""
+    if pid <= 0:
+        return "exited", None
+    if os.name == "nt":
+        return _windows_process_status(pid)
+    if os.name != "posix":
+        return "indeterminate", None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return "exited", None
+    except (PermissionError, OSError):
+        return "indeterminate", None
+    started = _posix_process_start(pid)
+    if started is None:
+        return "indeterminate", None
+    return "active", started
+
+
+def _current_process_start() -> str | None:
+    state, started = _process_status(os.getpid())
+    return started if state == "active" else None
+
+
+_PROCESS_STARTED_AT = _current_process_start()
+
+
 class CaptureStore:
     def __init__(self, database: Path):
         self.database = database
+        self.owner_pid = os.getpid()
+        self.owner_instance_id = _PROCESS_INSTANCE_ID
+        self.owner_process_started_at = _PROCESS_STARTED_AT
 
     def _connect(self):
         connection = sqlite3.connect(self.database, timeout=5)
@@ -333,31 +434,38 @@ class CaptureStore:
             return cursor.rowcount
 
     def recover_reservations(self) -> int:
-        """Clear expired leases and leases whose owning application process exited."""
+        """Clear expired leases and leases whose original owner is proven to have exited."""
         now = datetime.now(timezone.utc).isoformat()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM capture_reservations WHERE expires_at<=?", (now,))
             owners = [
-                row[0]
+                dict(row)
                 for row in db.execute(
-                    "SELECT DISTINCT owner_pid FROM capture_reservations WHERE owner_pid<>?",
-                    (os.getpid(),),
+                    """SELECT token,owner_pid,owner_instance_id,owner_process_started_at
+                    FROM capture_reservations"""
                 )
             ]
             stale = []
             for owner in owners:
-                try:
-                    os.kill(owner, 0)
-                except PermissionError:
+                if (
+                    owner["owner_pid"] == self.owner_pid
+                    and owner["owner_instance_id"] == self.owner_instance_id
+                ):
                     continue
-                except (OSError, ProcessLookupError):
-                    stale.append(owner)
+                state, process_started_at = _process_status(owner["owner_pid"])
+                if state == "exited" or (
+                    state == "active"
+                    and owner["owner_process_started_at"]
+                    and process_started_at
+                    and owner["owner_process_started_at"] != process_started_at
+                ):
+                    stale.append(owner["token"])
             removed = 0
             if stale:
                 placeholders = ",".join("?" for _ in stale)
                 removed = db.execute(
-                    f"DELETE FROM capture_reservations WHERE owner_pid IN ({placeholders})",
+                    f"DELETE FROM capture_reservations WHERE token IN ({placeholders})",
                     stale,
                 ).rowcount
             db.commit()
@@ -403,8 +511,16 @@ class CaptureStore:
             if any(row["storage_root_id"] is None for row in rows):
                 raise CaptureStorageError("unresolved_storage_root")
             db.execute(
-                "INSERT INTO capture_reservations(token,created_at,expires_at,owner_pid) VALUES(?,?,?,?)",
-                (token, now.isoformat(), (now + timedelta(minutes=10)).isoformat(), os.getpid()),
+                """INSERT INTO capture_reservations(token,created_at,expires_at,owner_pid,
+                owner_instance_id,owner_process_started_at) VALUES(?,?,?,?,?,?)""",
+                (
+                    token,
+                    now.isoformat(),
+                    (now + timedelta(minutes=10)).isoformat(),
+                    self.owner_pid,
+                    self.owner_instance_id,
+                    self.owner_process_started_at,
+                ),
             )
             db.executemany(
                 "INSERT INTO capture_reservation_segments(token,segment_id) VALUES(?,?)",
