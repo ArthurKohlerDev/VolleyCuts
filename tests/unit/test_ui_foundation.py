@@ -42,7 +42,7 @@ def test_shell_preserves_controls_and_serves_only_allowed_static_files(tmp_path)
             "configuracoes",
         ):
             assert f'id="page-{item}"' in page.text
-        for asset in ("ui.css", "ui.js", "volleycuts-icon.png"):
+        for asset in ("ui.css", "ui.js", "volleycuts-icon.png", "clips.css", "clips.js"):
             response = client.get("/static/" + asset)
             assert response.status_code == 200
             assert response.headers["x-content-type-options"] == "nosniff"

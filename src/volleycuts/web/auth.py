@@ -59,6 +59,8 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
             "operations.css",
             "operations.js",
             "coordinator.js",
+            "clips.css",
+            "clips.js",
         }
         if asset not in assets:
             from fastapi import HTTPException

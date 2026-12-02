@@ -41,3 +41,22 @@ def test_refresh_coordinator_deduplicates_and_invalidates():
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_clip_library_synthetic_filters_actions_and_playback():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is required for clip library JavaScript tests")
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            node,
+            str(root / "tests" / "unit" / "ui_clips.cjs"),
+            str(root / "src" / "volleycuts" / "web" / "static" / "clips.js"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
