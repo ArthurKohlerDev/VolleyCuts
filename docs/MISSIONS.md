@@ -2,6 +2,8 @@
 
 As Missões 01–06 estão **em revisão**, em PRs encadeados. As Missões 02–06 foram iniciadas por autorização explícita antes dos merges anteriores; homologação humana e integração permanecem pendentes. A Missão 06 possui validação exclusivamente sintética; Just Volleyball não foi homologado. Antes de cada nova missão o mantenedor aprova o prompt específico e os critérios.
 
+A etapa H01/H01.1 acrescenta validação funcional real somente da autenticação Twitch e da recuperação da sessão em 0.6.0, conforme [HOMOLOGATION.md](HOMOLOGATION.md). Isso não homologa reconhecimento visual, monitoramento ou clipes. H02 e Missão 07 permanecem não iniciadas; revisão e integração dos PRs continuam pendentes.
+
 | ID | Escopo | Aceite mínimo |
 |---|---|---|
 | 01 | Estrutura Python, configuração, logging, testes, CI, documentação | Instalação limpa, smoke test local, suíte executável e CI; nenhum acesso Twitch real. |

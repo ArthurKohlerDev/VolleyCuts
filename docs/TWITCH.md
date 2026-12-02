@@ -34,11 +34,27 @@ Respeitar cabeçalhos de rate limit, 429, backoff com jitter; 401 renovar quando
 
 ## Implementação em revisão — Missão 02
 
-A versão 0.2.0 implementa cliente público com PKCE S256, sem client secret e sem escopos adicionais para os dados básicos de [Get Users](https://dev.twitch.tv/docs/api/reference/users#get-users). A autorização inclui `scope` vazio; sua aceitação pela Twitch ainda precisa de homologação em conta pessoal. O callback registrado é `http://localhost:8000/api/v1/twitch/auth/callback` por padrão, conforme o uso de localhost nos [exemplos oficiais de PKCE](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/). O servidor continua escutando apenas em `127.0.0.1`. Consulte o README para registro e teste manual.
+A versão 0.2.0 implementa cliente público com PKCE S256, sem client secret e sem escopos adicionais para os dados básicos de [Get Users](https://dev.twitch.tv/docs/api/reference/users#get-users). A autorização inclui `scope` vazio; sua aceitação real foi observada na H01, e a recuperação da sessão foi validada na H01.1 em 0.6.0. O callback registrado é `http://localhost:8000/api/v1/twitch/auth/callback` por padrão, conforme o uso de localhost nos [exemplos oficiais de PKCE](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/). O servidor continua escutando apenas em `127.0.0.1`. Consulte o README para registro e teste manual.
 
 A sessão é validada ao iniciar e a cada 55 minutos, conforme o requisito de [validação horária](https://dev.twitch.tv/docs/authentication/validate-tokens/). Tokens e metadados ficam em arquivo protegido pelo DPAPI do usuário Windows; um bloqueio por diretório impede múltiplas instâncias de renovar o mesmo token simultaneamente. Após um 401 de token de usuário, a aplicação tenta uma única renovação, independentemente da expiração estimada, grava o novo par e valida novamente. Um marcador protegido é salvo antes do refresh: resultado incerto ou interrupção exige nova autorização e não repete o token anterior. Um 401 no refresh ou o exemplo explícito de refresh inválido da Twitch exige nova autorização; outros 400 são tratados como requisição inválida sem presumir sua causa. Erros 403 e 429 não apagam credenciais. Falhas transitórias de validação mantêm os dados protegidos e são repetidas com backoff entre 30 e 300 segundos; no 429, o prazo informado por `Ratelimit-Reset` ou `Retry-After` é respeitado mesmo quando maior. Para integração interna futura, `AuthSession.get_authenticated` oferece apenas GET para caminhos Helix, com no máximo uma renovação e uma repetição; não retorna os tokens. A desconexão remove a cópia local e tenta [revogar](https://dev.twitch.tv/docs/authentication/revoke-tokens/) o token.
 
-O callback responde com redirecionamento para URL limpa, `no-store` e `no-referrer`; não inclui recursos externos. Navegadores ou componentes externos ainda podem registrar o URL temporário com o código de autorização. A integração com Twitch real não foi testada neste ambiente.
+O callback responde com redirecionamento para URL limpa, `no-store` e `no-referrer`; não inclui recursos externos. Navegadores ou componentes externos ainda podem registrar o URL temporário com o código de autorização. A validação real permanece limitada à autenticação descrita em [HOMOLOGATION.md](HOMOLOGATION.md).
+
+### H01.1 — resposta sem escopos e diagnóstico
+
+Na autorização real sem permissões adicionais, `/oauth2/validate` retornou HTTP 200 com `scopes: null`. Somente esse null explícito é normalizado para `[]`; ausência do campo, valores que não são listas e itens que não são strings continuam inválidos. A mesma interpretação é usada na validação normal e na verificação do upgrade de clipes: uma lista vazia não satisfaz `clips:edit` e `channel:manage:clips`. As verificações de Client ID, usuário, validade, expiração e identidade retornada pelo Helix permanecem em vigor.
+
+Os diagnósticos usam exclusivamente mensagens fixas aprovadas pelo formatador de logs:
+
+| Mensagem | Categoria |
+|---|---|
+| `Twitch authentication response format invalid` | JSON, campos ou tipos incompatíveis |
+| `Twitch authentication communication failure` | Timeout, conexão, transporte ou servidor 5xx |
+| `Twitch authentication identity mismatch` | Identidade ou Client ID divergente |
+| `Twitch authentication request rejected` | Rejeição HTTP, autorização, limites ou status inesperado |
+| `Twitch authentication unexpected failure` | Categoria interna não reconhecida |
+
+Nenhuma categoria registra texto livre, tokens, código, verificador PKCE, cabeçalhos ou corpo do provedor. O estado público existente e seu backoff são preservados; a distinção detalhada está no log sanitizado. Não é necessário trocar o fluxo por Device Code nem solicitar novos escopos para corrigir essa resposta.
 
 ## Implementação em revisão — Missão 03
 

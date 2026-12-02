@@ -14,6 +14,11 @@ _SAFE_MESSAGES = frozenset(
         "Application stopped",
         "Database initialization failed",
         "Unexpected application error",
+        "Twitch authentication response format invalid",
+        "Twitch authentication communication failure",
+        "Twitch authentication identity mismatch",
+        "Twitch authentication request rejected",
+        "Twitch authentication unexpected failure",
     }
 )
 

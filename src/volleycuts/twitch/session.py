@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import time
@@ -16,6 +17,40 @@ from volleycuts.twitch.client import TwitchClient, TwitchError
 
 class AuthError(Exception):
     pass
+
+
+def _validation_scopes(info: dict) -> list[str]:
+    """Only an explicit null means no scopes; missing or invalid values fail closed."""
+    if "scopes" not in info:
+        raise TwitchError("malformed_response")
+    scopes = info["scopes"]
+    if scopes is None:
+        return []
+    if not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes):
+        raise TwitchError("malformed_response")
+    return scopes
+
+
+def _log_auth_error(error: TwitchError) -> None:
+    # Emit reviewed constants only, never provider data or exception text.
+    if error.kind == "malformed_response":
+        message = "Twitch authentication response format invalid"
+    elif error.kind in {"timeout", "connection_error", "network_error", "server_error"}:
+        message = "Twitch authentication communication failure"
+    elif error.kind == "identity_mismatch":
+        message = "Twitch authentication identity mismatch"
+    elif error.kind in {
+        "bad_request",
+        "unauthorized",
+        "invalid_refresh",
+        "forbidden",
+        "rate_limited",
+        "unexpected_response",
+    }:
+        message = "Twitch authentication request rejected"
+    else:
+        message = "Twitch authentication unexpected failure"
+    logging.getLogger("volleycuts").warning(message)
 
 
 def challenge(verifier: str) -> str:
@@ -82,6 +117,7 @@ class AuthSession:
         self.wake.set()
 
     def _failure(self, error: TwitchError) -> None:
+        _log_auth_error(error)
         self.account = None
         if error.kind in {"forbidden", "bad_request"}:
             self.state = "forbidden" if error.kind == "forbidden" else "request_invalid"
@@ -184,11 +220,10 @@ class AuthSession:
             tokens = await self.client.exchange(pending[2], code, pending[1], self.redirect)
             record = self._record(tokens, pending[2])
             info = await self.client.validate(record["access_token"])
-            scopes = info.get("scopes")
+            scopes = _validation_scopes(info)
             if (
                 info.get("client_id") != pending[2]
                 or info.get("user_id") != upgrade["user_id"]
-                or not isinstance(scopes, list)
                 or not set(upgrade["scopes"]).issubset(scopes)
             ):
                 raise AuthError("Conta ou permissões não correspondem à solicitação")
@@ -200,7 +235,10 @@ class AuthSession:
             await self._validate_locked()
             if self.state != "connected":
                 raise AuthError("Não foi possível validar a nova autorização")
-        except (TwitchError, StorageError):
+        except TwitchError as exc:
+            _log_auth_error(exc)
+            raise AuthError("Não foi possível atualizar as permissões") from None
+        except StorageError:
             raise AuthError("Não foi possível atualizar as permissões") from None
 
     async def callback(self, state: str, code: str | None, error: str | None) -> None:
@@ -237,7 +275,8 @@ class AuthSession:
                 self.credentials = None
                 self.state = "storage_error"
                 raise AuthError("Armazenamento seguro indisponível") from None
-            except TwitchError:
+            except TwitchError as exc:
+                _log_auth_error(exc)
                 self.state = "unavailable"
                 raise AuthError("Não foi possível concluir a autorização") from None
 
@@ -303,13 +342,12 @@ class AuthSession:
                 or not isinstance(info.get("user_id"), str)
                 or not info["user_id"]
                 or not isinstance(info.get("login"), str)
-                or not isinstance(info.get("scopes"), list)
-                or not all(isinstance(x, str) for x in info["scopes"])
                 or not isinstance(info.get("expires_in"), int)
                 or isinstance(info.get("expires_in"), bool)
                 or info["expires_in"] <= 0
             ):
                 raise TwitchError("malformed_response")
+            scopes = _validation_scopes(info)
             user = await self.client.user(client_id, access)
             if not isinstance(user.get("id"), str) or not isinstance(user.get("display_name"), str):
                 raise TwitchError("malformed_response")
@@ -323,7 +361,7 @@ class AuthSession:
                 "login": info["login"],
                 "display_name": user["display_name"],
                 "profile_image_url": avatar,
-                "scopes": info["scopes"],
+                "scopes": scopes,
             }
             # Provider data must never reflect the credentials into public responses.
             if any(secret in str(account) for secret in (access, record["refresh_token"])):
@@ -335,8 +373,10 @@ class AuthSession:
             self._schedule(3300)
         except TwitchError as exc:
             if exc.kind == "unauthorized" and allow_refresh:
+                _log_auth_error(exc)
                 await self._refresh_locked(record)
             elif exc.kind in {"unauthorized", "identity_mismatch"}:
+                _log_auth_error(exc)
                 await self._discard_locked("reauthorization_required")
             else:
                 self._failure(exc)
@@ -355,6 +395,7 @@ class AuthSession:
             self.credentials = new
         except TwitchError as exc:
             if exc.kind in {"unauthorized", "invalid_refresh"}:
+                _log_auth_error(exc)
                 await self._discard_locked("reauthorization_required")
             elif exc.kind in {"bad_request", "forbidden", "rate_limited"}:
                 # An explicit rejection did not rotate the credentials. 400 is not
@@ -372,6 +413,7 @@ class AuthSession:
                 self._failure(exc)
             else:
                 # Timeout, transport error, 5xx or malformed success may have rotated.
+                _log_auth_error(exc)
                 self.account, self.state = None, "unavailable_reconnect"
             return
         except (StorageError, KeyError, TypeError):
