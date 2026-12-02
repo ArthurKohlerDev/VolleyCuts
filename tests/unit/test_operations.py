@@ -1,0 +1,43 @@
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+
+def test_dashboard_synthetic_states_and_actions():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is required for dashboard JavaScript tests")
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            node,
+            str(root / "tests" / "unit" / "ui_operations.cjs"),
+            str(root / "src" / "volleycuts" / "web" / "static" / "operations.js"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_refresh_coordinator_deduplicates_and_invalidates():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is required for dashboard JavaScript tests")
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            node,
+            str(root / "tests" / "unit" / "ui_coordinator.cjs"),
+            str(root / "src" / "volleycuts" / "web" / "static" / "coordinator.js"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

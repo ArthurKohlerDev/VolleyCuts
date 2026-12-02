@@ -52,7 +52,14 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
 
     @router.get("/static/{asset}", include_in_schema=False)
     async def static_asset(asset: str):
-        assets = {"ui.css", "ui.js", "volleycuts-icon.png"}
+        assets = {
+            "ui.css",
+            "ui.js",
+            "volleycuts-icon.png",
+            "operations.css",
+            "operations.js",
+            "coordinator.js",
+        }
         if asset not in assets:
             from fastapi import HTTPException
 

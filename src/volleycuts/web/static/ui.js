@@ -9,7 +9,7 @@
       if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
       document.getElementById('page-' + link.dataset.page).hidden = !active;
     }
-    document.getElementById('current-page').textContent = selected.textContent.trim().slice(1);
+    document.getElementById('current-page').textContent = selected.textContent.trim();
   }
   window.addEventListener('hashchange', navigate); navigate();
   async function read(path) { const response = await fetch(path); if (!response.ok) throw Error(); return response.json(); }
@@ -21,5 +21,5 @@
     if (results[2].status === 'fulfilled') { const d = results[2].value; set('header-capture','Captura',({DISABLED:'desativada', CAPTURING:'capturando', STOPPED:'parada', ERROR:'erro'})[d.state] || d.state || 'indisponível', d.error ? 'error' : d.state === 'CAPTURING' ? 'ok' : 'idle'); } else set('header-capture','Captura','indisponível','error');
     if (results[3].status === 'fulfilled') { const v = 'v' + results[3].value.version; document.getElementById('header-version').textContent = v; document.getElementById('side-version').textContent = v; } else document.getElementById('header-version').textContent = 'versão indisponível';
   }
-  status(); setInterval(status, 5000);
+  scheduleRefresh(status, 5000);
 })();

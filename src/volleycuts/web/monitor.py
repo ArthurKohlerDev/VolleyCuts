@@ -34,7 +34,7 @@ if(a.account)document.getElementById('channel').value=a.account.login;else ms.te
 document.getElementById('save').onclick=async()=>{try{await action('/api/v1/monitor/config','PUT',{channel:document.getElementById('channel').value,game_profile:document.getElementById('profile').value,auto_monitor:document.getElementById('auto').checked});await monitorRefresh();}catch(e){ms.textContent=e.message;}};
 document.getElementById('start').onclick=async()=>{try{await action('/api/v1/monitor/start','POST',{});await monitorRefresh();}catch(e){ms.textContent=e.message;}};
 document.getElementById('stop').onclick=async()=>{try{await action('/api/v1/monitor/stop','POST',{});await monitorRefresh();}catch(e){ms.textContent=e.message;}};
-monitorRefresh();setInterval(monitorRefresh,5000);
+scheduleRefresh(monitorRefresh,5000);
 </script></html>"""
 
 
