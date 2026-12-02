@@ -1,7 +1,8 @@
 """Loopback-only authentication routes and minimal local UI."""
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from pathlib import Path
 from pydantic import BaseModel, Field
 
 from volleycuts.twitch.session import AuthError, AuthSession
@@ -16,7 +17,7 @@ const status=document.getElementById('status'), avatar=document.getElementById('
 async function refresh(){const r=await fetch('/api/v1/twitch/auth/status'); const d=await r.json();
 const labels={disconnected:'Desconectado.',authorizing:'Aguardando autorização na Twitch.',authorization_denied:'Autorização negada ou cancelada.',reauthorization_required:'Sessão inválida. Conecte novamente.',unavailable:'Twitch indisponível. Tente mais tarde.',unavailable_reconnect:'Não foi possível renovar com segurança. Conecte novamente.',storage_error:'Armazenamento seguro indisponível.',rate_limited:'Limite de requisições atingido. Tentaremos novamente.',forbidden:'Autorização insuficiente.',request_invalid:'A Twitch rejeitou a requisição. Desconecte e revise a configuração.'};
 status.textContent=d.account ? `Conectado: ${d.account.display_name} (@${d.account.login})` : (labels[d.state] || 'Estado indisponível.');
-avatar.hidden=!d.account || !d.account.profile_image_url; if(!avatar.hidden) avatar.src=d.account.profile_image_url;}
+avatar.hidden=true;}
 document.getElementById('connect').onclick=async()=>{try{const r=await fetch('/api/v1/twitch/auth/connect',
 {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:document.getElementById('client').value})});
 const d=await r.json(); if(!r.ok){status.textContent=d.detail;return;} location.assign(d.authorization_url);}catch{status.textContent='Não foi possível iniciar a autorização.';}};
@@ -40,17 +41,23 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
         from volleycuts.web.capture_ui import CAPTURE_UI
         from volleycuts.web.vision_ui import VISION_UI
 
+        from volleycuts.web.layout import render_layout
+
         return HTMLResponse(
-            PAGE.replace(
-                "</html>",
-                MONITOR_UI.replace(
-                    "</html>", CLIPS_UI.replace("</html>", CAPTURE_UI.replace("</html>", VISION_UI))
-                ),
-            ),
+            render_layout(PAGE, MONITOR_UI, CLIPS_UI, CAPTURE_UI, VISION_UI),
             headers={
-                "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
             },
         )
+
+    @router.get("/static/{asset}", include_in_schema=False)
+    async def static_asset(asset: str):
+        assets = {"ui.css", "ui.js", "volleycuts-icon.png"}
+        if asset not in assets:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404)
+        return FileResponse(Path(__file__).parent / "static" / asset)
 
     @router.get("/api/v1/twitch/auth/status")
     async def status():

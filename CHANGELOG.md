@@ -1,5 +1,9 @@
 # Changelog
 
+## UI.01 — em revisão
+
+- Estrutura visual local, navegação e cabeçalho com estados dos serviços existentes. Recursos PEN originais preservados; validação visual contra o PEN pendente.
+
 ## 0.6.0 — em revisão
 
 - H01.1: recuperação da autenticação Twitch sem escopos quando `/oauth2/validate` retorna `scopes: null`, sem nova autorização ou ampliação de permissões.
