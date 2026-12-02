@@ -383,6 +383,18 @@ class CaptureStore:
                 )
             ]
 
+    def analysis_candidates(self, limit: int = 3) -> list[dict]:
+        """Newest validated managed segments; callers acquire a lease before opening."""
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                """SELECT s.*,r.directory AS root_directory FROM capture_segments s
+                JOIN capture_roots r ON r.id=s.storage_root_id
+                WHERE s.retention_state='ACTIVE' AND s.integrity='decoded'
+                AND s.timeline_group IS NOT NULL ORDER BY s.id DESC LIMIT ?""",
+                (max(1, min(3, limit)),),
+            ).fetchall()
+            return [dict(row) for row in reversed(rows)]
+
     def segments(self, *, limit: int = 100) -> list[dict]:
         with closing(self._connect()) as db:
             return [

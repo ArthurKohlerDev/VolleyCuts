@@ -27,6 +27,9 @@ from volleycuts.web.auth import router_for
 from volleycuts.web.monitor import monitor_router
 from volleycuts.web.clips import router_for_clips
 from volleycuts.web.capture import capture_router
+from volleycuts.vision.service import VisionService
+from volleycuts.storage.vision import VisionRepository
+from volleycuts.web.vision import vision_router
 
 
 class SafeFastAPI(FastAPI):
@@ -82,6 +85,9 @@ def create_app(
         config.data_dir,
     )
     supervisor.event_sink = capture_service.on_monitor_event
+    vision = VisionService(
+        capture_service, VisionRepository(config.data_dir / "volleycuts.sqlite3")
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -93,6 +99,7 @@ def create_app(
             await clip_manager.start()
             await capture_service.start()
             await local_clips.start()
+            await vision.start_app()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -103,6 +110,7 @@ def create_app(
             raise RuntimeError("Application shutdown failed") from None
         finally:
             try:
+                await vision.close()
                 await local_clips.close()
                 await capture_service.close()
                 await clip_manager.close()
@@ -124,12 +132,20 @@ def create_app(
     app.include_router(router_for_clips(clip_manager))
     app.state.local_clips = local_clips
     app.include_router(capture_router(capture_service, local_clips))
+    app.state.vision = vision
+    app.include_router(vision_router(vision))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
         path = request.url.path
         if path == "/" or path.startswith(
-            ("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips", "/api/v1/capture/")
+            (
+                "/api/v1/twitch/",
+                "/api/v1/monitor/",
+                "/api/v1/clips",
+                "/api/v1/capture/",
+                "/api/v1/vision/",
+            )
         ):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
             hosts = request.headers.getlist("host")
@@ -157,7 +173,13 @@ def create_app(
                     )
         response = await call_next(request)
         if path == "/" or path.startswith(
-            ("/api/v1/twitch/", "/api/v1/monitor/", "/api/v1/clips", "/api/v1/capture/")
+            (
+                "/api/v1/twitch/",
+                "/api/v1/monitor/",
+                "/api/v1/clips",
+                "/api/v1/capture/",
+                "/api/v1/vision/",
+            )
         ):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"

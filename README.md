@@ -2,7 +2,7 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status: Missões 01–04 e 05.1 em revisão; Missão 05.3 em revisão no PR #5. Homologação humana e integração pendentes.**
+**Status: Missões 01–04 e 05.1 em revisão; Missão 05.3 em revisão no PR #5; Missão 06 em revisão no PR #6. Homologação humana e integração pendentes.**
 
 VolleyCuts é um robô local para acompanhar lives da Twitch, detectar momentos relevantes durante a transmissão e preparar vídeos curtos para TikTok, Instagram Reels e YouTube Shorts. O primeiro jogo suportado será Just Volleyball; novos jogos poderão ser adicionados por módulos.
 
@@ -36,6 +36,7 @@ flowchart LR
 | [Detecção](docs/DETECTION.md) | Estratégia de inteligência e avaliação |
 | [Roadmap](docs/ROADMAP.md) | Versões e marcos |
 | [Missões](docs/MISSIONS.md) | Entregas e critérios de aceite |
+| [Homologação](docs/HOMOLOGATION.md) | Evidências sanitizadas e limites da validação real |
 | [Decisões](docs/DECISIONS.md) | Decisões confirmadas e propostas |
 | [AGENTS.md](AGENTS.md) | Regras para agentes de desenvolvimento |
 | [Contribuição](CONTRIBUTING.md) | Fluxo de contribuição |
@@ -66,9 +67,9 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/version
 Test-Path .\data\volleycuts.sqlite3
 ```
 
-Os resultados esperados são `status: ok`, `version: 0.5.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
+Os resultados esperados são `status: ok`, `version: 0.6.0` e `True`. Interrompa com Ctrl+C e reinicie para conferir a inicialização repetida. As variáveis em `.env.example` podem ser definidas no ambiente PowerShell; o arquivo não é carregado automaticamente. Diretórios relativos são resolvidos a partir do diretório de execução. O comando `python -m volleycuts` também inicia a aplicação no ambiente virtual. Não coloque credenciais nas configurações ou logs. O log da aplicação só grava mensagens operacionais fixas revisadas; textos livres, argumentos, detalhes de exceções e nomes de módulo desconhecidos são omitidos. Nunca inclua credenciais nas mensagens de origem; novos eventos exigem revisão da lista de mensagens permitidas.
 
-`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações versionadas de monitoramento, clipes e captura (atualmente versão 7).
+`requirements-lock.txt` fixa dependências diretas e transitivas para Python 3.12 no Windows; atualizações exigem revisão e nova validação. A instalação requer acesso ao índice de pacotes. O SQLite é criado no primeiro início; `PRAGMA user_version` acompanha as migrações versionadas de monitoramento, clipes e captura (atualmente versão 8).
 
 ## Autenticação Twitch (0.2.0, em revisão)
 
@@ -79,17 +80,19 @@ A homologação real deve ocorrer apenas no computador pessoal do mantenedor. An
 3. Copie apenas o **Client ID** público. Acesse `http://127.0.0.1:8000/`, informe o Client ID e selecione **Conectar com a Twitch**. Conclua ou negue a autorização na Twitch. A resposta local redireciona à página limpa; confirme o nome, login e foto apresentados.
 4. Encerre e inicie novamente a aplicação para verificar a recuperação da sessão. Selecione **Desconectar** e confirme que o estado mudou. Se a revogação remota falhar, a página informará que apenas a remoção local foi confirmada; confira as conexões da Twitch.
 
-Se `VOLLEYCUTS_PORT` for alterada, registre a mesma URI acima com a nova porta. O servidor continua vinculado exclusivamente a `127.0.0.1`; somente o callback aceita o Host `localhost`. Se a Twitch recusar o callback ou o escopo vazio, registre o resultado da homologação: o fluxo real ainda não foi testado. O código temporário de autorização pode aparecer no histórico do navegador ou em componentes externos ao aplicativo, apesar do redirecionamento limpo e das políticas `no-store` e `no-referrer`.
+Se `VOLLEYCUTS_PORT` for alterada, registre a mesma URI acima com a nova porta. O servidor continua vinculado exclusivamente a `127.0.0.1`; somente o callback aceita o Host `localhost`. O fluxo público com PKCE e escopo vazio foi exercitado na H01; a H01.1 corrigiu a validação de `scopes: null` e confirmou a recuperação da sessão existente. O código temporário de autorização pode aparecer no histórico do navegador ou em componentes externos ao aplicativo, apesar do redirecionamento limpo e das políticas `no-store` e `no-referrer`.
 
 As credenciais são criptografadas pelo Windows DPAPI para o usuário atual antes de serem gravadas em `data/twitch-credentials.dpapi` (ou no diretório de dados configurado). Elas não são portáveis para outro usuário Windows. O arquivo de bloqueio impede que duas instâncias compartilhem o mesmo diretório de credenciais. Validação ocorre na inicialização e a cada 55 minutos; falhas temporárias são retomadas automaticamente com backoff e respeito aos limites informados pela Twitch. Um 401 pode provocar uma renovação, mesmo antes da expiração prevista. Quando o resultado de uma renovação é incerto, é necessária nova autorização. Não compartilhe o diretório de dados, capturas de tela de credenciais ou histórico de navegador. O aplicativo não registra detalhes de erros que possam conter segredos.
 
-Os endpoints são `GET /api/v1/twitch/auth/status`, `POST /api/v1/twitch/auth/connect`, `GET /api/v1/twitch/auth/callback`, `POST /api/v1/twitch/auth/disconnect` e `GET /api/v1/twitch/account`. As operações de escrita exigem origem local e JSON; respostas nunca incluem tokens. A configuração e o fluxo foram testados com respostas simuladas, não com uma conta Twitch real.
+Os endpoints são `GET /api/v1/twitch/auth/status`, `POST /api/v1/twitch/auth/connect`, `GET /api/v1/twitch/auth/callback`, `POST /api/v1/twitch/auth/disconnect` e `GET /api/v1/twitch/account`. As operações de escrita exigem origem local e JSON; respostas nunca incluem tokens. A H01.1 confirmou autenticação real e recuperação após reinício sem ampliar permissões; monitoramento, captura, visão e clipes oficiais permaneceram desativados. Isso não homologa as demais integrações. Consulte [o relatório de homologação](docs/HOMOLOGATION.md).
+
+Na validação Twitch, apenas `scopes: null` explícito representa uma lista vazia. Campo ausente, outros tipos e listas com itens inválidos são rejeitados; Client ID, identidade e expiração continuam obrigatórios. Em caso de falha, os logs diferenciam formato incompatível, comunicação, identidade, requisição rejeitada e erro inesperado por mensagens fixas. Nunca habilite logs HTTP detalhados nem copie corpos OAuth para diagnóstico.
 
 ## Monitoramento de transmissão (0.3.0, em revisão)
 
 Em seu computador pessoal, após homologar a autenticação, acesse `http://127.0.0.1:8000/`. Informe o login Twitch ou a URL HTTPS do canal, ou use **Usar minha conta**. Salve o perfil de jogo e a preferência de monitoramento automático; em modo manual, selecione **Iniciar monitoramento**. A página atualiza os estados do supervisor e da live, título, jogo, espectadores, tempo e histórico. **Parar monitoramento** interrompe a observação sem afirmar que a live terminou. O modo automático é retomado na inicialização; a parada manual suspende a execução automática até reiniciar ou alterar a configuração.
 
-Para homologar, use apenas um canal e uma transmissão que você esteja autorizado a acompanhar. Verifique canal offline, live já ativa, mudança de estado, desconexão, recuperação de rede e histórico após reiniciar. Compare os resultados com o estado real do canal. A autenticação, o callback, o EventSub e esse roteiro **ainda não foram homologados com Twitch real**.
+Para homologar, use apenas um canal e uma transmissão que você esteja autorizado a acompanhar. Verifique canal offline, live já ativa, mudança de estado, desconexão, recuperação de rede e histórico após reiniciar. Compare os resultados com o estado real do canal. A autenticação foi validada na H01/H01.1; EventSub, monitoramento e este roteiro **ainda não foram homologados com Twitch real**.
 
 A consulta Helix usa o ID do canal; EventSub fornece notificações de início e fim e o Helix reconcilia o estado. A consulta normal ocorre a cada 60 segundos e, em contingência, a cada 30 segundos. Uma sessão já observada como ativa só é encerrada após duas consultas offline bem-sucedidas separadas por pelo menos dois segundos, ou quando uma nova transmissão é confirmada. O campo `confirmed_offline_at` registra quando o aplicativo observou o encerramento, não a hora exata em que a Twitch o encerrou. Falhas de API, parada manual e perda de conexão nunca confirmam término. Notificações são dicas para consulta, pois podem chegar atrasadas; uma resposta antiga de uma sessão já encerrada não encerra uma sessão mais recente.
 
@@ -114,6 +117,14 @@ A API local oferece `GET/PUT /api/v1/clips/config`, `POST /api/v1/clips/create`,
 ## Captura local (0.5.0, em desenvolvimento)
 
 A Missão 05.1 adicionou captura sintética local com FFmpeg e indexação SQLite. A Missão 05.2 adicionou retenção circular em bytes e duração, reservas internas de janela, identificação de descontinuidades e métricas no dashboard/API. A Missão 05.3 adiciona cortes MP4 locais de 5 a 60 segundos e janelas com pré/pós-evento, fila persistente limitada e biblioteca unificada. Use **Gerar corte local** após acumular mídia suficiente; acompanhe a fila e reproduza, baixe, aprove ou rejeite pela biblioteca. As rotas são `POST /api/v1/capture/clips`, `GET /api/v1/capture/jobs`, `GET /api/v1/capture/jobs/{id}` e `POST /api/v1/capture/jobs/{id}/cancel`. O buffer inicia em 180 segundos e 512 MiB. Captura exige consentimento e permanece desabilitada por padrão. A validação é feita com mídia sintética; não houve homologação com Twitch real. Consulte [docs/CAPTURE.md](docs/CAPTURE.md) para limites, recuperação, dependências e comando do teste prolongado.
+
+## Reconhecimento visual (0.6.0, em revisão)
+
+A análise visual é opcional e permanece desativada por padrão. Consome somente segmentos do buffer existente; não abre outra transmissão. O perfil `just-volleyball` inicia sem coordenadas de HUD e com estado `UNCALIBRATED`. Use uma fonte própria autorizada para definir regiões e comparar os recortes, pré-processamento e OCR na seção provisória do painel. Configuração do usuário não representa reconhecimento homologado do jogo.
+
+No ambiente virtual, instale as versões fixadas com `python -m pip install --no-deps --no-build-isolation -e '.[vision]'` após instalar as dependências do lock, e execute `python scripts/install_vision_data.py` para obter o modelo inglês oficial verificado por SHA-256. OpenCV headless 5.1.0.95, NumPy 2.5.5 e tesserocr 2.13.0 são opcionais na distribuição base; os wheels Windows do último incluem Tesseract 5.5.4. O modelo não é versionado no Git. Ferramentas ausentes são informadas sem impedir o aplicativo de iniciar.
+
+A migração SQLite 8 guarda perfis, configurações, watermark e eventos, sem imagens. O contrato prepara eventos futuros; apenas `SCORE_CHANGED` e `VISUAL_MARKER` são emitidos nesta implementação. Não há cortes automáticos. Consulte [docs/DETECTION.md](docs/DETECTION.md) para comportamento, limites, calibração e validação real pendente.
 
 ## Licença
 

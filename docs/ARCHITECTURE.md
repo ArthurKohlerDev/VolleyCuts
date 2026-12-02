@@ -59,3 +59,12 @@ Sem EventSub, o supervisor continua consultando Helix e informa `DEGRADED`. Apó
 ## Extração local 05.3 — em revisão
 
 `LocalClipService` consome a linha temporal validada pelo `CaptureService` e mantém uma fila SQLite limitada, independente da criação oficial na Twitch. Janelas anteriores ao evento são reservadas imediatamente; a mesma reserva é estendida para receber mídia posterior. Um worker renderiza uma janela por vez e renova a proteção até encerrar os processos. `RenderJobRepository` atualiza o job e sua entrada na biblioteca `clips` em transações. A origem distingue `LOCAL_CAPTURE` de `TWITCH_OFFICIAL`; os endpoints de mídia, revisão e download são compartilhados. Migração 7 preserva os registros anteriores. O arquivo temporário passa por probe e decodificação antes do rename; reinício recupera publicações validadas ou falha trabalhos interrompidos sem replay.
+
+
+## Motor visual 0.6.0 — em revisão
+
+`VisionService` mantém produtores independentes da captura: consulta no máximo três segmentos recentes, enfileira até dois para extração e mantém uma fila de seis frames por padrão (máximo doze). Quando atrasado, descarta material antigo; segmentos em fila não ficam reservados. `FrameExtractor` adquire uma reserva antes de abrir o arquivo gerenciado, consulta PTS com FFprobe, decodifica índices selecionados com FFmpeg e encerra os helpers antes de liberar a reserva. O OCR recebe apenas pixels em memória e nunca abre outra transmissão.
+
+`OCRProcess` controla um processo Python persistente sob o ProcessTree existente. O protocolo possui limites de entrada/saída, prazo de inicialização e prazo por frame. OpenCV e Tesseract trabalham com um thread nativo. `processing` produz observações de ROIs normalizadas; `VisualDetector` confirma transições por PTS e retorna contratos `VisualEvent`, sem depender da interface ou de cortes. A API e a interface provisória consomem esse serviço. A futura Missão 08 poderá consumir os eventos persistidos e seus IDs, sem lógica de score implementada nesta missão.
+
+A migração SQLite 8 acrescenta perfis, configuração, watermark e eventos. O watermark revisita apenas os frames não confirmados do último segmento ao retomar; IDs determinísticos deduplicam eventos. O estado temporal do detector é conservador e volátil: nova execução/contexto estabelece outra referência e não infere pontos durante ausência de mídia. Imagens não são persistidas. A calibração mantém no máximo um frame de prévia e um frame recente em memória; a prévia tem token de sessenta segundos e é invalidada ao parar ou reconfigurar.

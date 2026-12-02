@@ -16,7 +16,7 @@ def test_defaults_and_version():
     settings = load_settings({})
     assert (settings.name, settings.version, settings.host, settings.port) == (
         "VolleyCuts",
-        "0.5.0",
+        "0.6.0",
         "127.0.0.1",
         8000,
     )
@@ -52,18 +52,18 @@ def test_database_initialization_is_idempotent(tmp_path):
     with sqlite3.connect(path) as db:
         db.execute("CREATE TABLE example (value TEXT)")
         db.execute("INSERT INTO example VALUES ('preserved')")
-        db.execute("PRAGMA user_version = 7")
+        db.execute("PRAGMA user_version = 9")
     assert initialize_database(path.parent) == path
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT value FROM example").fetchone() == ("preserved",)
-        assert db.execute("PRAGMA user_version").fetchone() == (7,)
+        assert db.execute("PRAGMA user_version").fetchone() == (9,)
 
 
 def test_api_startup_and_endpoints(tmp_path):
     settings = replace(load_settings({}), data_dir=tmp_path / "data", log_dir=tmp_path / "logs")
     with TestClient(create_app(settings)) as client:
         assert client.get("/api/v1/health").json() == {"status": "ok"}
-        assert client.get("/api/v1/version").json() == {"version": "0.5.0"}
+        assert client.get("/api/v1/version").json() == {"version": "0.6.0"}
         assert client.get("/missing").status_code == 404
     assert (settings.data_dir / "volleycuts.sqlite3").exists()
     assert (settings.log_dir / "volleycuts.log").exists()

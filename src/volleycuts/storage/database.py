@@ -211,4 +211,26 @@ def initialize_database(data_dir: Path) -> Path:
                         "CREATE INDEX IF NOT EXISTS idx_local_render_queue ON local_render_jobs(state,created_at)"
                     )
                     connection.execute("PRAGMA user_version = 7")
+            version = 7
+        if version == 7:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 7:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vision_config (
+                        id INTEGER PRIMARY KEY CHECK(id=1), config_json TEXT NOT NULL
+                    )""")
+                    connection.execute("INSERT OR IGNORE INTO vision_config VALUES(1,'{}')")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vision_profiles (
+                        id TEXT PRIMARY KEY, profile_json TEXT NOT NULL, updated_at TEXT NOT NULL
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vision_progress (
+                        profile_id TEXT PRIMARY KEY, segment_id INTEGER NOT NULL,
+                        frame_index INTEGER NOT NULL
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vision_events (
+                        id TEXT PRIMARY KEY, event_json TEXT NOT NULL, created_at TEXT NOT NULL,
+                        pts REAL NOT NULL, stream_id TEXT NOT NULL, epoch TEXT NOT NULL
+                    )""")
+                    connection.execute("PRAGMA user_version = 8")
     return path

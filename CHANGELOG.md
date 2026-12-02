@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 — em revisão
+
+- H01.1: recuperação da autenticação Twitch sem escopos quando `/oauth2/validate` retorna `scopes: null`, sem nova autorização ou ampliação de permissões.
+- Categorias fixas e sanitizadas nos logs de autenticação; regressão para formato, identidade, expiração, recuperação e permissões obrigatórias.
+- Motor visual opcional, extração por PTS reais, OCR Tesseract local e regiões normalizadas.
+- Perfis separados para Just Volleyball não calibrado e placar sintético.
+- Confirmação temporal de SCORE_CHANGED e VISUAL_MARKER, sem cortes automáticos.
+- Migração SQLite 8 para perfis, eventos com retenção limitada e watermark.
+- API local e ferramenta provisória de prévia/calibração; homologação sintética integrada com placar, retenção, corte manual e retomada em nova época.
+
 ## 0.5.0 — em revisão
 
 - Missão 05.3: extração MP4 por últimos segundos ou pré/pós-evento, fila persistente limitada, cancelamento e biblioteca unificada.
