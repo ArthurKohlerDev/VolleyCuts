@@ -16,6 +16,8 @@ def main() -> None:
                 r"<script>(.*?)</script>", source.read_text(encoding="utf-8"), re.S
             )
         )
+    for source in (root / "src" / "volleycuts" / "web" / "static").glob("*.js"):
+        scripts.append((source.name, source.read_text(encoding="utf-8")))
     with tempfile.TemporaryDirectory(prefix="volleycuts-js-") as temporary:
         for index, (module, body) in enumerate(scripts):
             path = Path(temporary) / f"inline-{index}.js"

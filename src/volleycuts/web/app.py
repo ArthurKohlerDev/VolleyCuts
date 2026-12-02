@@ -140,6 +140,7 @@ def create_app(
         path = request.url.path
         if path == "/" or path.startswith(
             (
+                "/static/",
                 "/api/v1/twitch/",
                 "/api/v1/monitor/",
                 "/api/v1/clips",
@@ -174,6 +175,7 @@ def create_app(
         response = await call_next(request)
         if path == "/" or path.startswith(
             (
+                "/static/",
                 "/api/v1/twitch/",
                 "/api/v1/monitor/",
                 "/api/v1/clips",

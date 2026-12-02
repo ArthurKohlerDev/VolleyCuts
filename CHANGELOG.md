@@ -1,4 +1,20 @@
+## UI.03 — em revisão
+
+- Biblioteca local unificada com filtros, ordenação, visualizações em grade/lista, contagens dos registros recentes e detalhes selecionados, consumindo somente a API existente (limite de 200).
+- Reprodução local sob demanda com player único; estados e ações existentes com configuração oficial recolhida, sem alterações do motor ou dependências.
+- Comparação estrutural com as páginas 03 e 09 de Desing/VolleyCuts.pen registrada em docs/UI.md.
+
 # Changelog
+
+## UI.02 — em revisão
+
+- Dashboard e Monitoramento baseados nas páginas 01, 02, 08 e 09 de Desing/VolleyCuts.pen; recursos locais e comparação visual documentados em docs/UI.md.
+- Estados, contagens e diagnósticos usam APIs existentes; sem dados demonstrativos, funções novas do motor ou dependências adicionais.
+- Investigação de reprocessamento após cancelamento registrada; correção do motor permanece fora deste escopo.
+
+## UI.01 — em revisão
+
+- Estrutura visual local, navegação e cabeçalho com estados dos serviços existentes. Recursos PEN originais preservados; validação visual contra o PEN pendente.
 
 ## 0.6.0 — em revisão
 

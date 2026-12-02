@@ -32,5 +32,5 @@ document.getElementById('capture-save').onclick=async()=>{try{const body={enable
 document.getElementById('capture-start').onclick=async()=>{try{await captureRequest('/api/v1/capture/start','POST',{});await captureRefresh();}catch(e){captureStatus.textContent=e.message;}};
 document.getElementById('capture-stop').onclick=async()=>{try{await captureRequest('/api/v1/capture/stop','POST',{});await captureRefresh();}catch(e){captureStatus.textContent=e.message;}};
 document.getElementById('capture-clip-create').onclick=async()=>{const button=document.getElementById('capture-clip-create');button.disabled=true;try{await captureRequest('/api/v1/capture/clips','POST',{request_key:crypto.randomUUID().replaceAll('-',''),mode:'LAST_SECONDS',duration:Number(document.getElementById('capture-clip-duration').value)});document.getElementById('capture-clip-status').textContent='Corte local enfileirado.';await captureRefresh();}catch(e){document.getElementById('capture-clip-status').textContent=e.message;button.disabled=false;}};
-captureRefresh();setInterval(captureRefresh,3000);
+scheduleRefresh(captureRefresh,3000);
 </script></html>"""
