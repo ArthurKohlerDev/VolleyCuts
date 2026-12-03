@@ -1,11 +1,16 @@
 """Conservative temporal score changes and configured color markers."""
 
 import hashlib
+import logging
 import math
 
 from volleycuts.vision.models import Frame, Profile, VisualEvent
 
 VERSION = "vision-1.0"
+# H06.3: the observed 3-FPS animation obscured the score for ~2.33 s.
+# Measured from the last valid score, this permits it while bounding ambiguity.
+SCORE_OBSERVATION_GRACE_SECONDS = 3.0
+LOGGER = logging.getLogger("volleycuts")
 
 
 class VisualDetector:
@@ -13,6 +18,7 @@ class VisualDetector:
         self.profile = profile
         self.context = None
         self.last_pts = None
+        self.last_valid_score_pts = None
         self.baseline = None
         self.pending = None
         self.pending_count = 0
@@ -43,14 +49,26 @@ class VisualDetector:
         if self.context != frame.context or (
             self.last_pts is not None and frame.pts - self.last_pts > 3
         ):
+            if self.baseline is not None:
+                LOGGER.info("Vision score reference reset by context")
             self.context = frame.context
             self.last_pts = None
+            self.last_valid_score_pts = None
             self.baseline = self.pending = None
             self.pending_count = self.missing = 0
             self.markers.clear()
         if self.last_pts is not None and frame.pts <= self.last_pts:
             return []
         self.last_pts = frame.pts
+        if (
+            self.last_valid_score_pts is not None
+            and frame.pts - self.last_valid_score_pts > SCORE_OBSERVATION_GRACE_SECONDS
+        ):
+            if self.baseline is not None:
+                LOGGER.info("Vision score reference expired")
+            self.baseline = self.pending = None
+            self.pending_count = 0
+            self.last_valid_score_pts = None
         by_id = {o["id"]: o for o in observations}
         score, confidence = [], 1.0
         for role in ("score_a", "score_b"):
@@ -72,10 +90,11 @@ class VisualDetector:
         if len(score) != 2:
             self.pending, self.pending_count = None, 0
             self.missing += 1
-            if self.missing >= self.profile.confirm_frames:
-                self.baseline = None
         else:
+            if self.missing and self.baseline is not None:
+                LOGGER.info("Vision score reference resumed")
             self.missing = 0
+            self.last_valid_score_pts = frame.pts
             score = tuple(score)
             if score != self.pending:
                 self.pending, self.pending_count = score, 1
