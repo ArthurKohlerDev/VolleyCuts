@@ -94,6 +94,20 @@ class Timeline:
                 for item in self._segments
                 if item.epoch == epoch and item.end_pts > start and item.start_pts < end
             )
+            if selected and selected[0].start_pts > start:
+                predecessor = next(
+                    (
+                        item
+                        for item in reversed(self._segments)
+                        if item.epoch == epoch
+                        and item.sequence == selected[0].sequence - 1
+                        and item.start_pts <= start
+                        and item.end_pts <= start
+                    ),
+                    None,
+                )
+                if predecessor:
+                    selected = (predecessor, *selected)
             if not selected or selected[0].start_pts > start or selected[-1].end_pts < end:
                 raise TimelineError("window unavailable")
             for previous, current in zip(selected, selected[1:]):

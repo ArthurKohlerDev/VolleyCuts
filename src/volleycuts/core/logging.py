@@ -10,6 +10,8 @@ from pathlib import Path
 # free text, interpolation, URLs and serialized objects are never emitted.
 _SAFE_MESSAGES = frozenset(
     {
+        "Capture window unavailable at retained boundary",
+        "Capture window crosses discontinuity",
         "Application started",
         "Application stopped",
         "Database initialization failed",
