@@ -86,3 +86,15 @@ O experimento com tessdata_fast rejeitou o zero isolado da fixture sintética. A
 Contexto: a autorização pública PKCE com escopo vazio emitiu tokens válidos, mas `/oauth2/validate` retornou `scopes: null`. O validador pressupunha uma lista e classificava a resposta como incompatível, mantendo a conta indisponível. Decisão: interpretar somente null explícito como `[]`, preservar listas de strings e rejeitar campo ausente ou tipos inválidos. A normalização não concede permissões, não dispensa escopos obrigatórios e não altera identidade, Client ID, expiração, callback ou DPAPI.
 
 Alternativas rejeitadas neste ajuste: acrescentar permissões desnecessárias para obter uma lista não vazia ou substituir PKCE por Device Code. A causa está no contrato de resposta, e ambos os fluxos dependeriam da validação. Foram adicionadas categorias de log fixas para separar falhas de formato, comunicação, identidade, rejeição e erro inesperado, sem dados do provedor. A validação funcional real da recuperação da sessão é registrada em HOMOLOGATION.md; demais etapas permanecem pendentes.
+
+## D22 — 08.1: experimento offline de score e clipes (2026-12-03)
+
+Autorizada geração exploratória antes da revisão humana, usando os eventos H06.4 já
+exportados de dois intervalos da mesma sessão. Decisão: pontuar confiabilidade visual,
+agrupar em extensão limitada e selecionar sem sobreposição; top-N abaixo de 60 somente
+com flag experimental. Não usar SCORE_CHANGED como POINT_SCORED, nem inventar confiança
+ou estabilidade ausentes no export. A consequência é ranking conservador com empates;
+qualidade esportiva e métricas continuam pendentes. Reutilizar supervisor/validação MP4
+com adaptador de VOD isolado, sem adaptar artificialmente a VOD ao banco de captura.
+A branch parte do commit H06.4 requerido e o PR será empilhado sobre sua branch, para
+expor somente 08.1 e preservar #7/#8/#9. Sem dependências novas, migrações ou UI de produção.
