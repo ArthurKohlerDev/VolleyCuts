@@ -1,5 +1,9 @@
 ## UI.03 — em revisão
 
+## Não lançado — C.01 (em revisão)
+
+- Corrige a seleção de segmentos quando o início de um corte cai entre timestamps de segmentos consecutivos; mantém validação de continuidade e proteção contra retenção.
+
 ## Não lançado — H06.4 (em revisão)
 
 - Preserva temporariamente a referência de placar durante ocultações curtas, com expiração por PTS e confirmação temporal.
