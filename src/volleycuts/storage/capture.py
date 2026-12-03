@@ -1,5 +1,6 @@
 """Versioned capture settings, media index, retention and leases."""
 
+import logging
 import os
 import math
 import sqlite3
@@ -561,12 +562,28 @@ class CaptureStore:
                 ORDER BY s.sequence""",
                 (epoch, start, end),
             ).fetchall()
+            # If the start falls between two indexed segments, include the
+            # preceding segment so the existing continuity checks can validate
+            # that boundary. Never extend beyond the retained outer edges.
+            if rows and rows[0]["video_start"] > start:
+                predecessor = db.execute(
+                    """SELECT s.*,r.directory AS root_directory FROM capture_segments s
+                    LEFT JOIN capture_roots r ON r.id=s.storage_root_id
+                    WHERE s.epoch=? AND s.sequence=? AND s.retention_state='ACTIVE'
+                    AND s.video_end<=? ORDER BY s.sequence DESC LIMIT 1""",
+                    (epoch, rows[0]["sequence"] - 1, start),
+                ).fetchone()
+                if predecessor and predecessor["video_start"] <= start:
+                    rows = [predecessor, *rows]
             if (
                 not rows
                 or rows[0]["video_start"] > start
                 or (not allow_partial_end and rows[-1]["video_end"] < end)
                 or rows[-1]["video_end"] <= start
             ):
+                logging.getLogger("volleycuts").warning(
+                    "Capture window unavailable at retained boundary"
+                )
                 raise CaptureStorageError("window_unavailable")
             group = rows[0]["timeline_group"]
             if not group:
@@ -592,6 +609,7 @@ class CaptureStore:
                     or current["video_codec"] != previous["video_codec"]
                     or current["audio_codec"] != previous["audio_codec"]
                 ):
+                    logging.getLogger("volleycuts").warning("Capture window crosses discontinuity")
                     raise CaptureStorageError("window_crosses_discontinuity")
             if any(row["storage_root_id"] is None for row in rows):
                 raise CaptureStorageError("unresolved_storage_root")

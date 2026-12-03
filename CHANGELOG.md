@@ -1,5 +1,9 @@
 ## UI.03 — em revisão
 
+## Não lançado — C.01 (em revisão)
+
+- Corrige a seleção de segmentos quando o início de um corte cai entre timestamps de segmentos consecutivos; mantém validação de continuidade e proteção contra retenção.
+
 - Biblioteca local unificada com filtros, ordenação, visualizações em grade/lista, contagens dos registros recentes e detalhes selecionados, consumindo somente a API existente (limite de 200).
 - Reprodução local sob demanda com player único; estados e ações existentes com configuração oficial recolhida, sem alterações do motor ou dependências.
 - Comparação estrutural com as páginas 03 e 09 de Desing/VolleyCuts.pen registrada em docs/UI.md.
