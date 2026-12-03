@@ -10,6 +10,9 @@ from pathlib import Path
 # free text, interpolation, URLs and serialized objects are never emitted.
 _SAFE_MESSAGES = frozenset(
     {
+        "Vision score reference reset by context",
+        "Vision score reference expired",
+        "Vision score reference resumed",
         "Application started",
         "Application stopped",
         "Database initialization failed",
