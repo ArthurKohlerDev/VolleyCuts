@@ -69,3 +69,9 @@
 
 - Fundação modular, API local de saúde e versão, configuração validada, logging e SQLite.
 - Testes e CI Windows; funcionalidades de missões futuras não implementadas.
+
+## Não lançado — Missão 08.1 (experimental)
+
+- Pontuação determinística e explicável de SCORE_CHANGED, com agrupamento/deduplicação e seleção limitada.
+- Executor offline opt-in para VOD autorizada, MP4s H.264/AAC validados e biblioteca HTML/CSV/JSON isolada.
+- Testes de score, contexto, janelas e mídia sintética; qualidade real continua aguardando revisão humana.

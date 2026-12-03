@@ -32,3 +32,10 @@ Escopo cumprido; nenhum segredo; testes reais registrados; documentação atuali
 ## Missão H06.4 — referência visual
 
 **Em revisão.** Preservação temporária da referência durante ocultação curta; avaliação anotada e homologação humana pendentes.
+
+## Missão 08.1 — protótipo offline autorizado
+
+Em implementação experimental, aguardando revisão humana. Consome SCORE_CHANGED H06.4,
+classifica confiabilidade, agrupa/seleciona até 10 janelas e gera MP4s A/V locais de VOD
+própria, em saída isolada. Não homologa reconhecimento nem habilita automação ao vivo.
+Arquitetura, política de score, execução e limitações: [MISSION_08_1.md](MISSION_08_1.md).

@@ -68,3 +68,11 @@ Sem EventSub, o supervisor continua consultando Helix e informa `DEGRADED`. Apó
 `OCRProcess` controla um processo Python persistente sob o ProcessTree existente. O protocolo possui limites de entrada/saída, prazo de inicialização e prazo por frame. OpenCV e Tesseract trabalham com um thread nativo. `processing` produz observações de ROIs normalizadas; `VisualDetector` confirma transições por PTS e retorna contratos `VisualEvent`, sem depender da interface ou de cortes. A API e a interface provisória consomem esse serviço. A futura Missão 08 poderá consumir os eventos persistidos e seus IDs, sem lógica de score implementada nesta missão.
 
 A migração SQLite 8 acrescenta perfis, configuração, watermark e eventos. O watermark revisita apenas os frames não confirmados do último segmento ao retomar; IDs determinísticos deduplicam eventos. O estado temporal do detector é conservador e volátil: nova execução/contexto estabelece outra referência e não infere pontos durante ausência de mídia. Imagens não são persistidas. A calibração mantém no máximo um frame de prévia e um frame recente em memória; a prévia tem token de sessenta segundos e é invalidada ao parar ou reconfigurar.
+
+## 08.1 — classificação e renderização offline experimental
+
+`scoring.engine` implementa pontuação explicável e seleção desacopladas do detector.
+`scoring.offline` adapta o export H06.4 e coordena `clips.vod`, que reutiliza ProcessTree e
+validação estrutural de MP4, sem banco ou serviços de captura. O resultado é uma biblioteca
+HTML e índices locais isolados. A integração com a fila persistente/live permanece futura.
+Consultar [MISSION_08_1.md](MISSION_08_1.md).

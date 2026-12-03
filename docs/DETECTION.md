@@ -81,3 +81,11 @@ A referência de placar é preservada por até 3 segundos de PTS desde a última
 O limite foi escolhido para esta amostra e pode não cobrir outras durações. Leituras parcialmente válidas, falhas intermitentes ou valores implausíveis podem impedir eventos: qualquer leitura inválida reinicia a sequência de confirmação, e uma mudança implausível não atualiza a referência existente. O teste offline compara versões usando as mesmas leituras de OCR, sem filas ou captura ao vivo, em partidas distintas da mesma transmissão. Seus eventos não são gabarito e exigem revisão humana; não se apresenta precisão nem recall sem anotações verificadas. As mensagens fixas de retomada, expiração e mudança de contexto não incluem placar, identidade, timestamps ou caminhos.
 
 Comparação exploratória H06.4, usando duas janelas de 300 s e uma de 40 s para calibração: com as mesmas leituras OCR, a versão anterior emitiu 0 eventos nas janelas de avaliação e a nova 34 (16 e 18); a calibração passou de 0 para 2. A janela de menu de 30 s produziu 0 nas duas versões. Estes totais não identificam acertos ou falsos positivos; a revisão humana continua pendente. A avaliação offline não cobre o agendamento, as filas ou o comportamento ao vivo. Não houve evento RESET nos trechos reais analisados.
+
+## 08.1 — score experimental e revisão após renderização
+
+O protótipo offline usa as faixas acima e o contrato SCORE_CHANGED sem inferir ponto,
+ataque ou vitória. O export histórico não tem confiança/estabilidade; faltantes recebem
+zero bônus, e top-N abaixo de 60 exige opt-in. Os clipes são produzidos para revisão
+posterior em biblioteca HTML isolada. Pesos, agrupamento, limites e protocolo humano em
+[MISSION_08_1.md](MISSION_08_1.md). Esse experimento não altera o estado de homologação H06.4.
