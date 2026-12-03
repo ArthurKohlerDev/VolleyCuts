@@ -14,7 +14,7 @@ A etapa H01/H01.1 acrescenta validação funcional real somente da autenticaçã
 | 06 | Detector visual | OCR/ROI e eventos comprovados em fixtures autorizadas; registrar métricas e falhas, sem alegações sem evidência. |
 | 07 | Áudio/chat | Sinais com timestamps, chat opcional, silêncio e desconexão não bloqueiam pipeline. |
 | 08 | Score | Pesos configuráveis, confiança, deduplicação e agrupamento; testes determinísticos e avaliação inicial. |
-| 09 | Automação | Evento produz corte local reproduzível; clip oficial opcional; recuperação sem duplicar jobs; teste ponta a ponta. |
+| 09 | Automação | Evento produz corte local reproduzível; clip oficial opcional; recuperação sem duplicar jobs; teste ponta a ponta. 09.1 cobre somente o protótipo local experimental. |
 | 10 | Editor | Exportar MP4 9:16 e 16:9 reproduzíveis, áudio sincronizado, gameplay legível, preservar original. |
 | 11 | Legendas | Transcrição local, timestamps, correção manual, fallback sem fala/modelo; medir custo no hardware alvo. |
 | 12 | Painel | Seis telas, configuração de canal, revisão e ações de biblioteca, estados e erros; loopback protegido. |
@@ -43,3 +43,11 @@ Em implementação experimental, aguardando revisão humana. Consome SCORE_CHANG
 classifica confiabilidade, agrupa/seleciona até 10 janelas e gera MP4s A/V locais de VOD
 própria, em saída isolada. Não homologa reconhecimento nem habilita automação ao vivo.
 Arquitetura, política de score, execução e limitações: [MISSION_08_1.md](MISSION_08_1.md).
+
+## Missão 09.1 — automação experimental durante lives
+
+**Em revisão — desenvolvimento experimental.** A automação permanece desativada, exige
+ativação explícita e usa captura sintética/OCR/FFmpeg em validação. O detector real de
+Just Volleyball ainda precisa de homologação humana; não usar em live real até esse perfil
+estar calibrado e a missão receber autorização específica. A implementação, API local,
+limites, evidências e procedimento de homologação estão em [MISSION_09_1.md](MISSION_09_1.md).

@@ -71,3 +71,43 @@ The event job took 5.57 seconds from request to ready, including the wait for po
 Quando o início solicitado cai entre dois segmentos consecutivos, a reserva inclui o segmento anterior ativo dentro da mesma época e valida a fronteira com as regras existentes de sequência, grupo, identidade, codecs, áudio e integridade. A seleção e a reserva em memória seguem a mesma regra. Não há tolerância nova nas bordas externas: mídia já removida ou ainda não capturada continua indisponível. A transação SQLite protege ambos os segmentos contra retenção concorrente. A política de continuidade existente admite diferenças de até 0,1 s; esta correção não altera esse limite nem prova que todas as diferenças aceitas correspondem a mídia contínua. A renderização concatena a mídia selecionada e utiliza o offset solicitado; pequenas diferenças entre PTS e duração real de quadros continuam sujeitas à resolução da mídia.
 
 Falhas de borda indisponível e descontinuidade geram mensagens fixas sanitizadas, sem caminhos, identificadores ou timestamps. Homologação com mídia autorizada permanece pendente.
+
+## Automação 09.1 — janela live por evento (experimental)
+
+O consumidor automático usa `VisualEvent.pts` como instante do evento e encaminha o mesmo
+PTS, a identidade broadcaster/stream, a época e o `timeline_group` a
+`LocalClipService.request_event`. UTC é usado apenas para percorrer o diário SQLite; não
+há conversão de horário da transmissão para PTS. Grupos não combinam identidades
+diferentes e têm limite de 10 s entre eventos. O serviço espera 10 s sem novo evento antes
+de pontuar o grupo, permitindo agrupar a sequência sem perder o trecho posterior.
+
+A janela inicial é de 25 s antes e 5 s depois do último evento (30 s no total). O renderer
+existente reserva mídia, anexa segmentos que chegam depois, verifica continuidade e
+retenção, codifica H.264/AAC e valida probe, estrutura e decodificação antes de marcar o
+clipe para revisão. Esta branch reaplica exclusivamente o commit C.01
+`62aa6ea399c7060e617f61a8ddef0c4d9c225c80` como
+`26034604ea0e1d1fde4fda747d693336bf91f12d` sobre a base 08.1, porque a seleção/reserva
+existente precisa incluir o segmento predecessor numa fronteira interna aceita. PR #8
+permanece separado e sem alterações.
+
+O progresso do consumidor fica em tabelas próprias da migração SQLite 9; evento, candidato
+e render request têm chaves idempotentes. A fila do score admite até 25 candidatos ativos
+e adia uma repetição após `queue_full` com backoff persistido (1, 2, 4, 8, 16 e até 30 s).
+O limite existente de jobs e reservas do renderer continua sendo a autoridade para carga,
+espaço, retenção, lacunas e fim da transmissão. Falhas ficam no candidato como categorias
+sanitizadas. Desativar cancela grupos e candidatos ainda não submetidos; jobs locais já
+submetidos continuam a ser reconciliados e nunca são publicados na Twitch.
+
+Candidatos que se sobrepõem a uma janela selecionada no mesmo broadcaster, stream, época
+e grupo temporal são marcados `REJECTED` com `duplicate_window`; janelas em outro contexto
+continuam separadas. Como não há previsão de eventos futuros, vence a primeira janela
+aceita, mesmo se um evento posterior pudesse receber score maior.
+
+Para ligar, o usuário primeiro habilita a captura e confirma consentimento, escolhe buffer
+de pelo menos 60 s, inicia um perfil OCR calibrado com ambos os lados do placar e só então
+envia `PUT /api/v1/score-automation/config` em loopback com `enabled=true`. Um limiar
+abaixo de 60 também exige `experimental=true`; 40 é o mínimo suportado. `GET
+/api/v1/score-automation/status` e `/candidates` mostram estado, nota, classificação,
+sinais e resultado de renderização. Para interromper novas seleções, enviar `enabled=false`.
+Na 09.1, o Just Volleyball real não foi calibrado ou homologado; o fluxo só foi exercitado
+com a fonte sintética. Não ativar na transmissão real até a homologação humana do detector.

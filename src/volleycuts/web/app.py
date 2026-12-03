@@ -30,6 +30,9 @@ from volleycuts.web.capture import capture_router
 from volleycuts.vision.service import VisionService
 from volleycuts.storage.vision import VisionRepository
 from volleycuts.web.vision import vision_router
+from volleycuts.web.score_automation import score_automation_router
+from volleycuts.scoring.service import ScoreAutomationService
+from volleycuts.scoring.repository import AutomationRepository
 
 
 class SafeFastAPI(FastAPI):
@@ -88,6 +91,12 @@ def create_app(
     vision = VisionService(
         capture_service, VisionRepository(config.data_dir / "volleycuts.sqlite3")
     )
+    automation = ScoreAutomationService(
+        capture_service,
+        vision,
+        local_clips,
+        AutomationRepository(config.data_dir / "volleycuts.sqlite3"),
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -100,6 +109,7 @@ def create_app(
             await capture_service.start()
             await local_clips.start()
             await vision.start_app()
+            await automation.start()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -110,6 +120,7 @@ def create_app(
             raise RuntimeError("Application shutdown failed") from None
         finally:
             try:
+                await automation.close()
                 await vision.close()
                 await local_clips.close()
                 await capture_service.close()
@@ -134,6 +145,8 @@ def create_app(
     app.include_router(capture_router(capture_service, local_clips))
     app.state.vision = vision
     app.include_router(vision_router(vision))
+    app.state.score_automation = automation
+    app.include_router(score_automation_router(automation))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
@@ -146,6 +159,7 @@ def create_app(
                 "/api/v1/clips",
                 "/api/v1/capture/",
                 "/api/v1/vision/",
+                "/api/v1/score-automation/",
             )
         ):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
@@ -181,6 +195,7 @@ def create_app(
                 "/api/v1/clips",
                 "/api/v1/capture/",
                 "/api/v1/vision/",
+                "/api/v1/score-automation/",
             )
         ):
             response.headers["Cache-Control"] = "no-store"

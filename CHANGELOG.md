@@ -14,6 +14,11 @@
 
 # Changelog
 
+## Não lançado — Missão 09.1 (experimental)
+
+- Ponte opt-in entre `SCORE_CHANGED`, score 08.1 e renderização local por PTS, com estado persistente, deduplicação e recuperação de jobs.
+- Captura sintética ponta a ponta gera MP4 H.264/AAC validado enquanto a captura continua; uso real ainda requer calibração do HUD e homologação humana.
+
 ## UI.02 — em revisão
 
 - Dashboard e Monitoramento baseados nas páginas 01, 02, 08 e 09 de Desing/VolleyCuts.pen; recursos locais e comparação visual documentados em docs/UI.md.

@@ -15,6 +15,7 @@ _SAFE_MESSAGES = frozenset(
         "Vision score reference resumed",
         "Capture window unavailable at retained boundary",
         "Capture window crosses discontinuity",
+        "Score automation processing failed",
         "Application started",
         "Application stopped",
         "Database initialization failed",

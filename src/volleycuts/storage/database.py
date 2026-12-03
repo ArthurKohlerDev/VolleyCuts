@@ -233,4 +233,51 @@ def initialize_database(data_dir: Path) -> Path:
                         pts REAL NOT NULL, stream_id TEXT NOT NULL, epoch TEXT NOT NULL
                     )""")
                     connection.execute("PRAGMA user_version = 8")
+            version = 8
+        if version == 8:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 8:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS score_automation_config (
+                        id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,
+                        threshold INTEGER NOT NULL DEFAULT 60,
+                        experimental INTEGER NOT NULL DEFAULT 0,
+                        duration REAL NOT NULL DEFAULT 30,
+                        before_seconds REAL NOT NULL DEFAULT 25,
+                        after_seconds REAL NOT NULL DEFAULT 5,
+                        group_window_seconds REAL NOT NULL DEFAULT 10,
+                        group_quiet_seconds REAL NOT NULL DEFAULT 10,
+                        updated_at TEXT NOT NULL
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS score_automation_cursor (
+                        id INTEGER PRIMARY KEY CHECK(id=1), created_at TEXT NOT NULL,
+                        event_id TEXT NOT NULL
+                    )""")
+                    connection.execute(
+                        "INSERT OR IGNORE INTO score_automation_cursor VALUES(1,'','')"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS score_automation_candidates (
+                        candidate_id TEXT PRIMARY KEY, broadcaster_id TEXT NOT NULL,
+                        stream_id TEXT NOT NULL, epoch TEXT NOT NULL, timeline_group TEXT NOT NULL,
+                        first_pts REAL NOT NULL, last_pts REAL NOT NULL, event_pts REAL NOT NULL,
+                        score INTEGER, classification TEXT, reasons_json TEXT NOT NULL DEFAULT '[]',
+                        state TEXT NOT NULL, request_key TEXT NOT NULL UNIQUE,
+                        job_id TEXT, error_category TEXT, retry_attempts INTEGER NOT NULL DEFAULT 0,
+                        next_attempt_at TEXT, created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS score_automation_events (
+                        event_id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL,
+                        event_json TEXT NOT NULL, pts REAL NOT NULL,
+                        FOREIGN KEY(candidate_id) REFERENCES score_automation_candidates(candidate_id)
+                        ON DELETE CASCADE
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_score_candidates_state ON score_automation_candidates(state,updated_at)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_score_events_candidate ON score_automation_events(candidate_id,pts)"
+                    )
+                    connection.execute("PRAGMA user_version = 9")
     return path
