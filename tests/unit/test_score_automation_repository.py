@@ -50,7 +50,7 @@ def test_schema_is_forward_migrated_and_automation_starts_disabled(tmp_path):
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
-    assert sqlite3.connect(database).execute("PRAGMA user_version").fetchone() == (9,)
+    assert sqlite3.connect(database).execute("PRAGMA user_version").fetchone() == (10,)
     config = repo.config()
     assert config["enabled"] is False
     assert config["threshold"] == 60
@@ -64,6 +64,7 @@ def test_activation_cursor_skips_events_before_explicit_enable(tmp_path):
     repo.initialize()
     stamp = datetime.now(timezone.utc).isoformat()
     old = insert_event(database, event(identifier="old-event", pts=10), stamp)
+    repo.begin_match()
     config = repo.configure(enabled=True, threshold=40, experimental=True)
     assert config["enabled"] and config["experimental"]
     new_stamp = (datetime.fromisoformat(stamp) + timedelta(milliseconds=1)).isoformat()
@@ -76,6 +77,7 @@ def test_groups_deduplicates_and_persists_only_within_same_pts_context(tmp_path)
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
+    repo.begin_match()
     repo.configure(enabled=True, threshold=40, experimental=True)
     stamp = datetime.now(timezone.utc)
     rows = [
@@ -117,11 +119,13 @@ def test_overlapping_windows_are_suppressed_only_within_the_same_timeline(tmp_pa
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
+    repo.begin_match()
     repo.configure(enabled=True, threshold=40, experimental=True)
     stamp = datetime.now(timezone.utc)
     first = insert_event(database, event(identifier="first-window", pts=20), stamp.isoformat())
     first_id = repo.ingest_event(first, 10)
     assert repo.evaluate(first_id, threshold=40, duration=30)["state"] == "PENDING_QUEUE"
+    assert repo.claim_for_submission(first_id)
 
     second = insert_event(
         database,
@@ -129,10 +133,12 @@ def test_overlapping_windows_are_suppressed_only_within_the_same_timeline(tmp_pa
         (stamp + timedelta(milliseconds=1)).isoformat(),
     )
     second_id = repo.ingest_event(second, 10)
-    suppressed = repo.evaluate(second_id, threshold=40, duration=30)
+    repo.evaluate(second_id, threshold=40, duration=30)
+    assert not repo.claim_for_submission(second_id)
+    suppressed = repo.get(second_id)
     assert suppressed["state"] == "REJECTED"
     assert suppressed["error_category"] == "duplicate_window"
-    assert "janela_sobreposta:supressao_de_duplicata" in json.loads(suppressed["reasons_json"])
+    assert repo.get(first_id)["slot_reserved"] == 1
 
     other_epoch = insert_event(
         database,
@@ -161,6 +167,7 @@ def test_disabling_cancels_unsubmitted_candidates_and_leaves_jobs_for_reconcilia
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
+    repo.begin_match()
     repo.configure(enabled=True, threshold=40, experimental=True)
     stamp = datetime.now(timezone.utc).isoformat()
     row = insert_event(database, event(identifier="pending-event", pts=20), stamp)
@@ -174,6 +181,7 @@ def test_bad_or_non_score_visual_events_never_become_candidates(tmp_path):
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
+    repo.begin_match()
     repo.configure(enabled=True, threshold=40, experimental=True)
     marker = event(identifier="marker-event", pts=10).model_copy(
         update={"type": "VISUAL_MARKER", "source": "vision.marker"}
@@ -187,6 +195,7 @@ def test_queue_full_backoff_is_persistent_and_bounded(tmp_path):
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
+    repo.begin_match()
     repo.configure(enabled=True, threshold=40, experimental=True)
     stamp = datetime.now(timezone.utc).isoformat()
     row = insert_event(database, event(identifier="queue-event", pts=20), stamp)
@@ -214,6 +223,7 @@ def test_renderer_queue_backoff_avoids_hot_retry_loop(tmp_path):
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
+    repo.begin_match()
     repo.configure(enabled=True, threshold=40, experimental=True)
     row = insert_event(
         database,
@@ -253,6 +263,7 @@ def test_restart_reuses_pending_request_and_reconciles_existing_job(tmp_path):
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
+    repo.begin_match()
     repo.configure(enabled=True, threshold=40, experimental=True)
     row = insert_event(
         database,

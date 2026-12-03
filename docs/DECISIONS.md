@@ -1,5 +1,20 @@
 # Registro de decisões
 
+## D24 — 09.3: partidas manuais e cota persistente (2026-12-03)
+
+O mantenedor autorizou controles pelo painel e até dez clipes por partida. Como não
+existe detecção homologada de início/fim, o operador inicia e encerra partidas; resets
+de OCR não redefinem a cota. Candidatos prontos são ordenados por score antes de reservar
+vagas transacionalmente e chamar o renderer existente. Envios incertos/falhos consomem
+a vaga conservadoramente; `queue_full` comprovado permite liberação e backoff.
+
+A alternativa de substituir clipes já gerados por notas futuras foi rejeitada: exigiria
+apagar resultados e conhecer mídia/eventos ainda indisponíveis. Ranking persistente e
+política por partida preparam seleção futura ao encerrar, condicionada à retenção/VOD
+autorizada da partida inteira. Nesta etapa, a seleção é antecipada e não garante os dez
+melhores momentos globais. Uma migração aditiva preserva dados legados; o reinício pausa
+somente o opt-in e recupera jobs sem duplicar MP4s. Não há dependências novas.
+
 Baseline de planejamento, 2026-12-01. Confirmado significa acordado no planejamento; proposta significa sujeita a aprovação ou validação técnica.
 
 | ID | Status | Decisão |

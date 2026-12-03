@@ -63,6 +63,7 @@ def test_local_api_reports_state_and_requires_explicit_safe_activation(tmp_path)
     assert status.json()["state"] == "DISABLED"
     assert candidates.json() == {"candidates": []}
     assert rejected_enable.status_code == 409
-    assert rejected_enable.json() == {"detail": "experimental_threshold_requires_explicit_enable"}
+    assert rejected_enable.json()["detail"] == "experimental_threshold_requires_explicit_enable"
+    assert "experimental" in rejected_enable.json()["message"]
     assert disabled_config.status_code == 200
     assert disabled_config.json()["config"]["enabled"] is False

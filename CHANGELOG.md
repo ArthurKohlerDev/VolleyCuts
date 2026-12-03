@@ -14,6 +14,13 @@
 
 # Changelog
 
+## Não lançado — Missão 09.3 (experimental)
+
+- Controles de clipes automáticos no painel, com partida manual, pontuação, duração,
+  opt-in experimental, limite persistente de até dez envios e contadores.
+- Prioridade por score entre candidatos disponíveis, recuperação idempotente e
+  pontuação/partida com acesso direto aos MP4s na Biblioteca. Sem seleção retrospectiva.
+
 ## Não lançado — Missão 09.1 (experimental)
 
 - Ponte opt-in entre `SCORE_CHANGED`, score 08.1 e renderização local por PTS, com estado persistente, deduplicação e recuperação de jobs.

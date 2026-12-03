@@ -8,6 +8,7 @@ class Element {
     this.children=[];this.handlers={};this.attributes={};this.dataset={};this.value='';
     this.checked=false;this.className='';this.open=false;this.src='';this.loadCalls=0;this.pauseCalls=0;this.playCalls=0;
   }
+  get options(){return this.children;}
   addEventListener(type,fn){this.handlers[type]=fn;}
   appendChild(child){this.children.push(child);return child;}
   replaceChildren(...children){this.children=[...children];}
@@ -18,7 +19,7 @@ class Element {
   async play(){this.playCalls++;}
 }
 const ids=[
-  'page-biblioteca','clip-items','clip-detail','clip-video','clip-player-wrap','clip-player-message','clip-play',
+  'clip-match','page-biblioteca','clip-items','clip-detail','clip-video','clip-player-wrap','clip-player-message','clip-play',
   'clip-alert','clip-action-message','clip-count','clip-loaded-count','clip-pending-count','clip-approved-count','clip-rejected-count','clip-filters','clip-search','clip-source','clip-state','clip-review','clip-session',
   'clip-date-from','clip-date-to','clip-duration-min','clip-duration-max','clip-sort','clip-clear','clip-view-grid',
   'clip-view-list','clip-detail-close','clip-detail-source','clip-detail-title','clip-detail-meta','clip-detail-state',
@@ -51,7 +52,7 @@ async function fetch(path,opts={}) {
   return response({detail:'unexpected synthetic request: '+path},false,404);
 }
 const document={hidden:false,getElementById:byId,createElement:tag=>new Element(tag)};
-const window={scheduleRefresh(callback){refreshCallback=callback;callback();}};
+const window={addEventListener(){},scheduleRefresh(callback){refreshCallback=callback;callback();}};
 const sessionStorage={values:new Map(),getItem(key){return this.values.get(key)||null;},setItem(key,value){this.values.set(key,value);},removeItem(key){this.values.delete(key);}};
 const context={document,window,fetch,console,Date,Intl,Number,Set,Map,Math,JSON,Promise,Error,encodeURIComponent,sessionStorage,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789012'},location:{assign(){}},};
 const flush=()=>new Promise(resolve=>setImmediate(resolve));

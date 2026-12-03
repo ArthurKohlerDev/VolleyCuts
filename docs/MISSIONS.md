@@ -29,6 +29,13 @@ Quando expressamente autorizada: criar scaffold modular em src/volleycuts, pypro
 ## Definition of Done
 Escopo cumprido; nenhum segredo; testes reais registrados; documentação atualizada; PR revisável; homologação humana e integração em main confirmadas. Bloqueios não contam como aprovação. Correções NN.1 etc. devem preservar critérios originais.
 
+## Missão 09.3 — automação pelo painel
+
+**Em revisão; experimental.** Controles sem PowerShell, partidas delimitadas manualmente,
+prioridade entre candidatos disponíveis e até dez envios persistentes por partida.
+Não promete os dez melhores momentos de toda a partida. Escopo, uso, persistência,
+recuperação e preparação para seleção futura: [MISSION_09_3.md](MISSION_09_3.md).
+
 ## Missão C.01 — estabilização temporal
 
 **Em revisão.** Correção de seleção e reserva em fronteiras internas; homologação humana e integração pendentes. Consulte CAPTURE.md para política e limitações.

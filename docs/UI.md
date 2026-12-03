@@ -1,5 +1,18 @@
 # UI.01 — fundação visual (em revisão)
 
+## Extensão 09.3 — clipes automáticos
+
+O painel acrescenta o destino **Clipes automáticos**, com os mesmos tokens locais,
+cartões e controles existentes. Há início/fim manual de partida, preferências numéricas,
+opt-in experimental explícito, estado consultado a cada 2 s, cotas e contadores reais.
+Biblioteca recebe filtro de partida, pontuação e navegação direta aos MP4s.
+
+Validação visual desktop: Edge headless em 1366 × 1100 contra instância isolada na
+porta 8093, desconectada, sem mídia real. Captura local em
+`.tmp/mission-09.3/automation-desktop.png`. Testes DOM em Node verificam ações,
+estado desconectado, preservação de edições e ausência de ativação no carregamento.
+A adaptação para telas menores está em CSS; não foi homologada em dispositivo móvel.
+
 A interface mantém os fragmentos de controles existentes e os organiza em uma estrutura compartilhada em `src/volleycuts/web/layout.py`. A navegação por fragmentos é feita por `static/ui.js`; estilos e ícone são locais. O cabeçalho consulta as APIs existentes e informa falhas de consulta. Fotos de perfil remotas não são carregadas automaticamente. Nenhum contrato ou fluxo de autenticação foi alterado.
 
 Os cinco arquivos originais de Desing/ permanecem preservados. Na revisão UI.01, não foi possível abrir o aplicativo Pencil. Na UI.02, Desing/VolleyCuts.pen foi interpretado localmente como JSON (SHA-256 85EDE001F7E39DFD781D5F22BD8B40816C1B960FE1163E10E7C6C4A1261D1D0C); isso permite comparar a estrutura e as propriedades, mas não substitui uma renderização homologada no Pencil. O ícone usado pela interface é uma cópia local; a navegação usa SVGs locais, sem CDN.

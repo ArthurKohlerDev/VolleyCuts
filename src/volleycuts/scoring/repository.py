@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from volleycuts.vision.models import VisualEvent
 
@@ -37,7 +38,15 @@ class AutomationRepository:
             row[key] = bool(row[key])
         return row
 
-    def configure(self, *, enabled: bool, threshold: int, experimental: bool) -> dict:
+    def configure(
+        self,
+        *,
+        enabled: bool,
+        threshold: int,
+        experimental: bool,
+        duration: float | None = None,
+        clip_limit: int | None = None,
+    ) -> dict:
         now = self._now()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -46,6 +55,16 @@ class AutomationRepository:
             ).fetchone()
             if not current:
                 raise RuntimeError("automation_not_initialized")
+            match = db.execute(
+                "SELECT * FROM score_automation_matches WHERE state='OPEN'"
+            ).fetchone()
+            if enabled and not match:
+                raise ValueError("match_required")
+            if match and (
+                (duration is not None and duration != match["duration"])
+                or (clip_limit is not None and clip_limit != match["clip_limit"])
+            ):
+                raise ValueError("match_settings_locked")
             if enabled and not current[0]:
                 latest = db.execute(
                     "SELECT created_at,id FROM vision_events ORDER BY created_at DESC,id DESC LIMIT 1"
@@ -66,8 +85,233 @@ class AutomationRepository:
                 WHERE id=1""",
                 (int(enabled), threshold, int(experimental), now),
             )
+            if duration is not None:
+                after = min(5.0, duration / 6)
+                db.execute(
+                    "UPDATE score_automation_config SET duration=?,before_seconds=?,after_seconds=? WHERE id=1",
+                    (duration, duration - after, after),
+                )
+            if clip_limit is not None:
+                db.execute(
+                    "UPDATE score_automation_config SET clip_limit=? WHERE id=1", (clip_limit,)
+                )
             db.commit()
         return self.config()
+
+    def begin_match(self, *, label: str = "", identifier: str | None = None) -> dict:
+        identifier = identifier or uuid4().hex
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            previous = db.execute(
+                "SELECT * FROM score_automation_matches WHERE id=?", (identifier,)
+            ).fetchone()
+            if previous:
+                return dict(previous)
+            if db.execute("SELECT 1 FROM score_automation_matches WHERE state='OPEN'").fetchone():
+                raise ValueError("match_already_open")
+            config = db.execute("SELECT * FROM score_automation_config WHERE id=1").fetchone()
+            number = db.execute("SELECT COUNT(*) FROM score_automation_matches").fetchone()[0] + 1
+            db.execute(
+                "INSERT INTO score_automation_matches(id,label,state,clip_limit,duration,started_at) VALUES(?,?,'OPEN',?,?,?)",
+                (
+                    identifier,
+                    label.strip() or f"Partida {number}",
+                    config["clip_limit"],
+                    config["duration"],
+                    self._now(),
+                ),
+            )
+            db.execute("UPDATE score_automation_config SET enabled=0 WHERE id=1")
+        return self.match(identifier)
+
+    def match(self, identifier: str | None = None) -> dict | None:
+        with closing(self._connect()) as db:
+            row = (
+                db.execute(
+                    "SELECT * FROM score_automation_matches WHERE id=?", (identifier,)
+                ).fetchone()
+                if identifier
+                else db.execute(
+                    "SELECT * FROM score_automation_matches WHERE state='OPEN'"
+                ).fetchone()
+            )
+        return dict(row) if row else None
+
+    def matches(self, limit: int = 50) -> list[dict]:
+        with closing(self._connect()) as db:
+            return [
+                dict(r)
+                for r in db.execute(
+                    "SELECT * FROM score_automation_matches ORDER BY started_at DESC LIMIT ?",
+                    (min(50, max(1, limit)),),
+                )
+            ]
+
+    def end_match(self, identifier: str) -> dict:
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM score_automation_matches WHERE id=?", (identifier,)
+            ).fetchone()
+            if not row:
+                raise ValueError("match_not_found")
+            if row["state"] == "OPEN":
+                now = self._now()
+                db.execute(
+                    "UPDATE score_automation_matches SET state='CLOSED',ended_at=? WHERE id=?",
+                    (now, identifier),
+                )
+                db.execute(
+                    "UPDATE score_automation_config SET enabled=0,updated_at=? WHERE id=1", (now,)
+                )
+                db.execute(
+                    "UPDATE score_automation_candidates SET state='CANCELLED',updated_at=? WHERE match_id=? AND state IN ('GROUPING','PENDING_QUEUE')",
+                    (now, identifier),
+                )
+        return self.match(identifier)
+
+    def pause_after_restart(self) -> None:
+        # Keep match, quota and settings; only explicit user action resumes selection.
+        with closing(self._connect()) as db, db:
+            db.execute("UPDATE score_automation_config SET enabled=0 WHERE id=1")
+            db.execute(
+                "UPDATE score_automation_candidates SET state='CANCELLED',updated_at=? WHERE match_id IS NULL AND state IN ('GROUPING','PENDING_QUEUE')",
+                (self._now(),),
+            )
+
+    def summary(self, match_id: str | None) -> dict:
+        with closing(self._connect()) as db:
+            row = db.execute(
+                """SELECT COUNT(*) AS candidates,
+                COALESCE(SUM(state='SUCCEEDED'),0) AS generated,
+                COALESCE(SUM(state='REJECTED'),0) AS rejected,
+                COALESCE(SUM(state='FAILED'),0) AS errors,
+                COALESCE(SUM(slot_reserved),0) AS reserved
+                FROM score_automation_candidates WHERE match_id=?""",
+                (match_id,),
+            ).fetchone()
+        return dict(row)
+
+    def ranked_candidates(self, match_id: str, limit: int = 500) -> list[dict]:
+        """Persistent ranking seam for a future end-of-match media selection policy."""
+        with closing(self._connect()) as db:
+            return [
+                dict(r)
+                for r in db.execute(
+                    "SELECT candidate_id,score,event_pts,state,job_id FROM score_automation_candidates WHERE match_id=? AND score IS NOT NULL ORDER BY score DESC,event_pts,candidate_id LIMIT ?",
+                    (match_id, min(500, max(1, limit))),
+                )
+            ]
+
+    def claim_for_submission(self, candidate_id: str) -> bool:
+        """Atomically reserve a match slot before invoking the idempotent renderer."""
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM score_automation_candidates WHERE candidate_id=?", (candidate_id,)
+            ).fetchone()
+            match = db.execute(
+                "SELECT * FROM score_automation_matches WHERE state='OPEN'"
+            ).fetchone()
+            enabled = db.execute(
+                "SELECT enabled FROM score_automation_config WHERE id=1"
+            ).fetchone()[0]
+            if (
+                not enabled
+                or not row
+                or not match
+                or row["match_id"] != match["id"]
+                or row["state"] not in {"PENDING_QUEUE", "SUBMITTING"}
+            ):
+                return False
+            if row["slot_reserved"]:
+                return True
+            count = db.execute(
+                "SELECT COUNT(*) FROM score_automation_candidates WHERE match_id=? AND slot_reserved=1",
+                (match["id"],),
+            ).fetchone()[0]
+            error = "match_limit_reached" if count >= match["clip_limit"] else None
+            if not error:
+                duplicate = db.execute(
+                    """SELECT 1 FROM score_automation_candidates
+                    WHERE candidate_id<>? AND broadcaster_id=? AND stream_id=? AND epoch=? AND timeline_group=?
+                    AND (slot_reserved=1 OR (match_id IS NULL AND state IN ('QUEUED','SUCCEEDED')))
+                    AND event_pts-before_seconds < ? AND event_pts+after_seconds > ? LIMIT 1""",
+                    (
+                        candidate_id,
+                        row["broadcaster_id"],
+                        row["stream_id"],
+                        row["epoch"],
+                        row["timeline_group"],
+                        row["event_pts"] + row["after_seconds"],
+                        row["event_pts"] - row["before_seconds"],
+                    ),
+                ).fetchone()
+                if duplicate:
+                    error = "duplicate_window"
+            if error:
+                db.execute(
+                    "UPDATE score_automation_candidates SET state='REJECTED',error_category=?,updated_at=? WHERE candidate_id=?",
+                    (error, self._now(), candidate_id),
+                )
+                return False
+            db.execute(
+                "UPDATE score_automation_candidates SET state='SUBMITTING',slot_reserved=1,updated_at=? WHERE candidate_id=?",
+                (self._now(), candidate_id),
+            )
+            return True
+
+    def submitting(self) -> list[dict]:
+        with closing(self._connect()) as db:
+            return [
+                dict(r)
+                for r in db.execute(
+                    "SELECT * FROM score_automation_candidates WHERE state='SUBMITTING'"
+                )
+            ]
+
+    def recover_unsubmitted(self, candidate_id: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute(
+                """UPDATE score_automation_candidates SET slot_reserved=0,
+                state=CASE WHEN match_id IN (SELECT id FROM score_automation_matches WHERE state='OPEN') THEN 'PENDING_QUEUE' ELSE 'CANCELLED' END
+                WHERE candidate_id=? AND state='SUBMITTING'""",
+                (candidate_id,),
+            )
+
+    def in_flight(self) -> list[dict]:
+        with closing(self._connect()) as db:
+            return [
+                dict(r)
+                for r in db.execute(
+                    "SELECT * FROM score_automation_candidates WHERE state='QUEUED' AND job_id IS NOT NULL"
+                )
+            ]
+
+    def clip_metadata(self, identifiers: list[str]) -> dict:
+        if not identifiers:
+            return {}
+        placeholders = ",".join("?" for _ in identifiers)
+        with closing(self._connect()) as db:
+            return {
+                row["job_id"]: dict(row)
+                for row in db.execute(
+                    f"""SELECT c.job_id,c.match_id,m.label AS match_label,c.score,c.classification
+                FROM score_automation_candidates c LEFT JOIN score_automation_matches m ON m.id=c.match_id
+                WHERE c.job_id IN ({placeholders})""",
+                    identifiers,
+                )
+            }
+
+    def match_clip_ids(self, identifier: str) -> list[str]:
+        with closing(self._connect()) as db:
+            return [
+                r[0]
+                for r in db.execute(
+                    "SELECT job_id FROM score_automation_candidates WHERE match_id=? AND job_id IS NOT NULL ORDER BY score DESC,created_at",
+                    (identifier,),
+                )
+            ]
 
     def cursor(self) -> tuple[str, str]:
         with closing(self._connect()) as db:
@@ -102,10 +346,26 @@ class AutomationRepository:
             event = None
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
-            config = db.execute("SELECT enabled FROM score_automation_config WHERE id=1").fetchone()
-            if not config or not config[0]:
+            config = db.execute("SELECT * FROM score_automation_config WHERE id=1").fetchone()
+            if not config or not config["enabled"]:
                 db.rollback()
                 return None
+            match = db.execute(
+                "SELECT * FROM score_automation_matches WHERE state='OPEN'"
+            ).fetchone()
+            if not match:
+                event = None
+            elif event is not None:
+                if match["stream_id"] is None:
+                    db.execute(
+                        "UPDATE score_automation_matches SET broadcaster_id=?,stream_id=? WHERE id=?",
+                        (event.broadcaster_id, event.stream_id, match["id"]),
+                    )
+                elif (match["broadcaster_id"], match["stream_id"]) != (
+                    event.broadcaster_id,
+                    event.stream_id,
+                ):
+                    event = None
             candidate_id = None
             if event is not None:
                 existing = db.execute(
@@ -117,10 +377,11 @@ class AutomationRepository:
                 else:
                     candidate = db.execute(
                         """SELECT candidate_id,first_pts,last_pts FROM score_automation_candidates
-                        WHERE state='GROUPING' AND broadcaster_id=? AND stream_id=? AND epoch=?
+                        WHERE state='GROUPING' AND match_id=? AND broadcaster_id=? AND stream_id=? AND epoch=?
                         AND timeline_group=? AND first_pts<=? AND first_pts>=? AND last_pts<=?
                         ORDER BY last_pts DESC LIMIT 1""",
                         (
+                            match["id"],
                             event.broadcaster_id,
                             event.stream_id,
                             event.epoch,
@@ -141,7 +402,7 @@ class AutomationRepository:
                         db.execute(
                             """INSERT INTO score_automation_candidates(candidate_id,broadcaster_id,
                             stream_id,epoch,timeline_group,first_pts,last_pts,event_pts,state,request_key,
-                            created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            created_at,updated_at,match_id,before_seconds,after_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                             (
                                 event.id,
                                 event.broadcaster_id,
@@ -155,6 +416,9 @@ class AutomationRepository:
                                 "score:" + event.id,
                                 now,
                                 now,
+                                match["id"],
+                                config["before_seconds"],
+                                config["after_seconds"],
                             ),
                         )
                     db.execute(
@@ -199,7 +463,6 @@ class AutomationRepository:
             ScoreSignal,
             build_candidates,
             classification,
-            clip_window,
         )
 
         events = [
@@ -218,36 +481,12 @@ class AutomationRepository:
         reasons = candidate.reasons
         with closing(self._connect()) as db, db:
             if state == "PENDING_QUEUE":
-                existing = db.execute(
-                    """SELECT candidate_id,event_pts FROM score_automation_candidates
-                    WHERE candidate_id<>? AND broadcaster_id=? AND stream_id=? AND epoch=?
-                    AND timeline_group=? AND state IN ('PENDING_QUEUE','QUEUED','SUCCEEDED')""",
-                    (
-                        candidate_id,
-                        *signals[-1].context,
-                    ),
-                ).fetchall()
-                duplicate = None
-                for other in existing:
-                    other_pts = other["event_pts"]
-                    other_window = clip_window(
-                        other_pts, other_pts, max(duration, other_pts + duration)
-                    )
-                    if max(candidate.start, other_window[0]) < min(candidate.end, other_window[1]):
-                        duplicate = other["candidate_id"]
-                        break
-                if duplicate:
-                    state = "REJECTED"
-                    error_category = "duplicate_window"
-                    reasons += ("janela_sobreposta:supressao_de_duplicata",)
-                else:
-                    active = db.execute(
-                        """SELECT COUNT(*) FROM score_automation_candidates
-                        WHERE state IN ('GROUPING','PENDING_QUEUE','QUEUED')"""
-                    ).fetchone()[0]
-                    if active >= 25:
-                        state = "FAILED"
-                        error_category = "queue_full"
+                active = db.execute(
+                    "SELECT COUNT(*) FROM score_automation_candidates WHERE state IN ('GROUPING','PENDING_QUEUE','SUBMITTING','QUEUED')"
+                ).fetchone()[0]
+                if active > 25:
+                    state = "FAILED"
+                    error_category = "queue_full"
             db.execute(
                 """UPDATE score_automation_candidates SET score=?,classification=?,reasons_json=?,
                 state=?,error_category=?,event_pts=?,updated_at=?
@@ -267,7 +506,7 @@ class AutomationRepository:
             db.execute(
                 """DELETE FROM score_automation_candidates WHERE candidate_id IN (
                 SELECT candidate_id FROM score_automation_candidates
-                WHERE state IN ('SUCCEEDED','FAILED','REJECTED','CANCELLED')
+                WHERE match_id IS NULL AND state IN ('SUCCEEDED','FAILED','REJECTED','CANCELLED')
                 ORDER BY updated_at DESC LIMIT -1 OFFSET 5000)"""
             )
         return self.get(candidate_id)
@@ -278,8 +517,8 @@ class AutomationRepository:
                 dict(row)
                 for row in db.execute(
                     """SELECT * FROM score_automation_candidates
-                    WHERE state='PENDING_QUEUE' AND (next_attempt_at IS NULL OR next_attempt_at<=?)
-                    ORDER BY created_at LIMIT 10""",
+                    WHERE state IN ('PENDING_QUEUE','SUBMITTING') AND (next_attempt_at IS NULL OR next_attempt_at<=?)
+                    ORDER BY slot_reserved DESC,score DESC,created_at,candidate_id LIMIT 25""",
                     (self._now(),),
                 )
             ]
@@ -287,7 +526,7 @@ class AutomationRepository:
     def defer_candidate(self, candidate_id: str, *, base_seconds: float = 1) -> int:
         with closing(self._connect()) as db, db:
             row = db.execute(
-                "SELECT retry_attempts FROM score_automation_candidates WHERE candidate_id=? AND state='PENDING_QUEUE'",
+                "SELECT retry_attempts FROM score_automation_candidates WHERE candidate_id=? AND state IN ('PENDING_QUEUE','SUBMITTING')",
                 (candidate_id,),
             ).fetchone()
             if row is None:
@@ -296,8 +535,8 @@ class AutomationRepository:
             delay = min(30, base_seconds * 2 ** min(attempts - 1, 5))
             next_attempt = (datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat()
             db.execute(
-                """UPDATE score_automation_candidates SET retry_attempts=?,next_attempt_at=?,updated_at=?
-                WHERE candidate_id=? AND state='PENDING_QUEUE'""",
+                """UPDATE score_automation_candidates SET retry_attempts=?,next_attempt_at=?,updated_at=?,state='PENDING_QUEUE',slot_reserved=0
+                WHERE candidate_id=? AND state IN ('PENDING_QUEUE','SUBMITTING')""",
                 (attempts, next_attempt, self._now(), candidate_id),
             )
             return attempts
@@ -306,7 +545,7 @@ class AutomationRepository:
         with closing(self._connect()) as db, db:
             db.execute(
                 """UPDATE score_automation_candidates SET state='QUEUED',job_id=?,updated_at=?
-                WHERE candidate_id=? AND state='PENDING_QUEUE'""",
+                WHERE candidate_id=? AND state IN ('PENDING_QUEUE','SUBMITTING')""",
                 (job_id, self._now(), candidate_id),
             )
 
