@@ -97,7 +97,7 @@ def test_migrations_five_and_six_preserve_v4_rows_as_unresolved(tmp_path):
     initialize_database(tmp_path)
     store = CaptureStore(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
         assert (
             connection.execute("SELECT storage_root_id FROM capture_segments").fetchone()[0] is None
         )
@@ -263,7 +263,7 @@ def test_migration_six_adds_process_identity_without_losing_leases(tmp_path):
     initialize_database(tmp_path)
 
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
         columns = {row[1] for row in connection.execute("PRAGMA table_info(capture_reservations)")}
         assert {"owner_instance_id", "owner_process_started_at"} <= columns
         assert connection.execute(
@@ -501,3 +501,77 @@ def test_queued_event_pins_new_media_before_retention_can_claim_it(tmp_path):
     # A later row outside the requested window remains eligible.
     outside = add_segment(store, root, epoch, 10, 20)
     assert store.claim_oldest_eligible()["id"] == outside["id"]
+
+
+@pytest.mark.parametrize("start", [2.0, 2.000333, 2.000666])
+def test_boundary_reservation_pins_both_sides_when_needed(tmp_path, start):
+    store, _ = make_store(tmp_path)
+    root = tmp_path / "capture"
+    epoch = "a" * 32
+    add_segment(store, root, epoch, 0, 0)
+    add_segment(store, root, epoch, 1, 2.000666)
+    lease = store.reserve_window(epoch=epoch, start=start, end=3)
+    sequences = [row["sequence"] for row in lease["segments"]]
+    assert sequences == ([1] if start == 2.000666 else [0, 1])
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(
+            store.retain, max_seconds=1, max_bytes=1000, remove=remove_row
+        ).result()
+    if start < 2.000666:
+        assert result["blocked"] and store.summary()["segments"] == 2
+    store.release_reservation(lease["token"])
+
+
+def test_boundary_rejects_real_gap_outer_edge_and_epoch_change(tmp_path):
+    store, _ = make_store(tmp_path)
+    root = tmp_path / "capture"
+    epoch = "a" * 32
+    add_segment(store, root, epoch, 0, 0)
+    add_segment(store, root, epoch, 1, 2.2)
+    with pytest.raises(CaptureStorageError, match="window_crosses_discontinuity"):
+        store.reserve_window(epoch=epoch, start=2.05, end=3)
+    with pytest.raises(CaptureStorageError, match="window_unavailable"):
+        store.reserve_window(epoch=epoch, start=-0.000333, end=1)
+    other = "b" * 32
+    add_segment(store, root, other, 0, 4.200666)
+    with pytest.raises(CaptureStorageError, match="window_unavailable"):
+        store.reserve_window(epoch=other, start=4.200333, end=5)
+
+
+@pytest.mark.parametrize("duration", [5, 15, 30, 60])
+def test_request_last_supported_durations_with_valid_media(tmp_path, duration):
+    from types import SimpleNamespace
+    from volleycuts.capture.rendering import LocalClipService
+    from volleycuts.storage.clips import ClipRepository
+
+    store, db = make_store(tmp_path)
+    root = tmp_path / "capture"
+    epoch = "c" * 32
+    for number in range(31):
+        add_segment(store, root, epoch, number, number * 2)
+    service = LocalClipService(SimpleNamespace(store=store), ClipRepository(db), tmp_path)
+    job = asyncio.run(service.request_last(f"duration-{duration}", duration))
+    assert job["state"] == "RESERVED"
+    assert job["end_pts"] - job["start_pts"] == duration
+    assert store.release_reservation(job["reservation_token"])
+
+
+def test_last_30_seconds_starts_inside_submillisecond_boundary(tmp_path):
+    from types import SimpleNamespace
+    from volleycuts.capture.rendering import LocalClipService
+    from volleycuts.storage.clips import ClipRepository
+
+    store, db = make_store(tmp_path)
+    root = tmp_path / "capture"
+    epoch = "d" * 32
+    add_segment(store, root, epoch, 0, 0)
+    add_segment(store, root, epoch, 1, 2.000666)
+    for number in range(2, 16):
+        add_segment(store, root, epoch, number, number * 2 + 0.000333)
+    service = LocalClipService(SimpleNamespace(store=store), ClipRepository(db), tmp_path)
+    job = asyncio.run(service.request_last("boundary-30", 30))
+    assert job["state"] == "RESERVED"
+    assert [row["sequence"] for row in store.reservation_segments(job["reservation_token"])][
+        :2
+    ] == [0, 1]
+    assert store.release_reservation(job["reservation_token"])

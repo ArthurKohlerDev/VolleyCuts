@@ -120,3 +120,22 @@ def test_segment_validation_and_identity_change():
     timeline.append(segment(0))
     with pytest.raises(TimelineError):
         timeline.append(replace(segment(1), stream_id="stream2"))
+
+
+def test_start_inside_validated_internal_boundary_reserves_predecessor():
+    timeline = Timeline()
+    timeline.append(segment(0))
+    timeline.append(segment(1, start=2.000666))
+    lease = timeline.reserve("epoch1", 2.000333, 3)
+    assert [item.sequence for item in lease.segments] == [0, 1]
+    with pytest.raises(TimelineError, match="reserved"):
+        timeline.evict_oldest()
+    timeline.release(lease)
+
+
+def test_start_inside_real_gap_is_rejected():
+    timeline = Timeline()
+    timeline.append(segment(0))
+    timeline.append(segment(1, start=2.2))
+    with pytest.raises(TimelineError, match="discontinuity"):
+        timeline.reserve("epoch1", 2.05, 3)

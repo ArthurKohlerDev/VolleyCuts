@@ -76,3 +76,30 @@ A migração SQLite 8 acrescenta perfis, configuração, watermark e eventos. O 
 validação estrutural de MP4, sem banco ou serviços de captura. O resultado é uma biblioteca
 HTML e índices locais isolados. A integração com a fila persistente/live permanece futura.
 Consultar [MISSION_08_1.md](MISSION_08_1.md).
+
+## 09.1 — automação local durante a captura experimental
+
+`ScoreAutomationService` consome somente eventos `SCORE_CHANGED` persistidos pelo
+`VisionService`. A ponte permanece desativada por padrão e expõe configuração e estado
+pela API loopback; a UI.03 não muda. Um acionamento explícito exige consentimento de
+captura, buffer configurado de pelo menos 60 s e perfil OCR calibrado com `score_a` e
+`score_b`. Limiares abaixo de 60 exigem também a opção experimental explícita.
+
+Eventos são agrupados por identidade de transmissão, época e grupo temporal, com no
+máximo 10 s entre o primeiro e o último PTS e 10 s de silêncio antes da seleção. O score
+e seus motivos vêm do motor 08.1. A nota expressa evidência técnica do sinal visual, não
+qualidade esportiva; `SCORE_CHANGED` não é convertido em `POINT_SCORED`.
+
+Cada grupo solicita a janela local de 30 s (25 s antes e 5 s após o último evento) por
+`LocalClipService.request_event`, usando exclusivamente os PTS capturados. O serviço
+existente reserva e protege segmentos, espera mídia posterior, recusa lacunas e limites
+de retenção e publica somente MP4 validado para revisão. Chaves estáveis, cursor,
+candidatos, estado dos jobs e atrasos de fila persistem no SQLite (migração 9), permitindo
+retomar sem criar outro job. Filas de score limitam 25 candidatos ativos; o renderizador
+mantém seu limite de cinco jobs e uma renderização simultânea. Rejeições e falhas ficam
+com categorias sanitizadas. Candidatos selecionados com janelas sobrepostas no mesmo
+contexto de mídia são deduplicados; a primeira janela aceita vence, sem olhar eventos futuros.
+
+O experimento não publica na Twitch. Homologação desta ponte usa captura sintética com
+OCR e FFmpeg locais; uso em transmissão depende ainda da calibração humana do HUD, de
+consentimento específico e de homologação do hardware e da captura contínua.

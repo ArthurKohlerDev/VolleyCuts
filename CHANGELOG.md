@@ -1,5 +1,9 @@
 ## UI.03 — em revisão
 
+## Não lançado — C.01 (em revisão)
+
+- Corrige a seleção de segmentos quando o início de um corte cai entre timestamps de segmentos consecutivos; mantém validação de continuidade e proteção contra retenção.
+
 ## Não lançado — H06.4 (em revisão)
 
 - Preserva temporariamente a referência de placar durante ocultações curtas, com expiração por PTS e confirmação temporal.
@@ -9,6 +13,11 @@
 - Comparação estrutural com as páginas 03 e 09 de Desing/VolleyCuts.pen registrada em docs/UI.md.
 
 # Changelog
+
+## Não lançado — Missão 09.1 (experimental)
+
+- Ponte opt-in entre `SCORE_CHANGED`, score 08.1 e renderização local por PTS, com estado persistente, deduplicação e recuperação de jobs.
+- Captura sintética ponta a ponta gera MP4 H.264/AAC validado enquanto a captura continua; uso real ainda requer calibração do HUD e homologação humana.
 
 ## UI.02 — em revisão
 

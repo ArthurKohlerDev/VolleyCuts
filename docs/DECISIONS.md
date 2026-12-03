@@ -98,3 +98,23 @@ qualidade esportiva e métricas continuam pendentes. Reutilizar supervisor/valid
 com adaptador de VOD isolado, sem adaptar artificialmente a VOD ao banco de captura.
 A branch parte do commit H06.4 requerido e o PR será empilhado sobre sua branch, para
 expor somente 08.1 e preservar #7/#8/#9. Sem dependências novas, migrações ou UI de produção.
+
+## D23 — 09.1: ponte experimental para clipes ao vivo (2026-12-03)
+
+Contexto: 08.1 classifica eventos H06.4 e renderiza offline; a nova missão precisa testar
+automação durante a captura sem publicar clipes. Decisão: conectar o fluxo por serviço
+opt-in independente da UI.03, persistir cursor/grupos/estado no SQLite, reutilizar
+`LocalClipService.request_event`, e manter captura habilitada com consentimento, buffer
+mínimo de 60 s e perfil score calibrado. A janela usa PTS de mídia de ponta a ponta; UTC
+fica restrito à ordenação/auditoria dos eventos. Grupos não atravessam transmissão, época
+ou timeline group e só fecham após 10 s sem eventos, dentro de uma extensão máxima de 10 s.
+
+O limite normal permanece 60 pontos; qualquer valor inferior a 60 exige a ativação
+experimental explícita e nunca é apresentado como qualidade esportiva. Filas e tentativas
+são limitadas e persistentes, jobs idempotentes são reconciliados após reinício, e erros
+registram somente categorias permitidas. A integração incorpora, via cherry-pick isolado,
+somente a correção C.01 de reserva de fronteiras (`62aa6ea399c7060e617f61a8ddef0c4d9c225c80`,
+reaplicada como `26034604ea0e1d1fde4fda747d693336bf91f12d` sobre 08.1), necessária ao
+contrato existente de reserva. PRs anteriores não são alterados. A consequência é uma
+ponte funcional comprovada em fonte sintética; calibração e transmissão real continuam
+pendentes. Nenhum dado privado ou dependência nova é introduzido.
