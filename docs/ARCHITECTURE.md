@@ -1,5 +1,15 @@
 # Arquitetura técnica proposta
 
+## Extensão 09.3 — partidas e controle pelo painel
+
+A UI usa a API `score-automation` existente. Partidas manuais persistidas delimitam a
+cota (1–10) e a duração; reservas transacionais precedem a chamada idempotente ao
+mesmo `LocalClipService`. O score prioriza candidatos prontos, sem substituir MP4s
+já enviados. Após reinício, seleção volta desativada, mas partidas, vagas e jobs são
+recuperados. Ranking e política de seleção ficam separados da submissão para uma
+futura seleção ao encerrar, que exigirá mídia cobrindo a partida inteira. Contratos,
+limitações e recuperação: [MISSION_09_3.md](MISSION_09_3.md).
+
 ## Visão
 Monólito modular Python, com workers locais desacoplados para captura, análise e edição; FastAPI serve painel HTML/CSS/JS e API local. SQLite guarda metadados; mídia em arquivos. Sem servidor externo obrigatório.
 

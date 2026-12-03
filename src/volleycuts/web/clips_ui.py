@@ -34,6 +34,7 @@ CLIPS_UI = """<div class="clip-library" id="clip-library">
       <select id="clip-sort" name="sort" aria-label="Ordenar"><option value="newest">Ordenar: mais recentes</option><option value="oldest">Mais antigos</option><option value="duration-desc">Maior duração</option><option value="duration-asc">Menor duração</option></select>
     </label>
     <button class="clip-clear" id="clip-clear" type="button">Limpar filtros</button>
+    <label class="clip-filter"><span class="clip-sr-only">Partida de clipes automáticos</span><select id="clip-match" aria-label="Partida de clipes automáticos"><option value="">Todas as partidas</option></select></label>
     <details class="clip-advanced-filters" id="clip-advanced">
       <summary>Mais filtros</summary>
       <div class="clip-advanced-fields">

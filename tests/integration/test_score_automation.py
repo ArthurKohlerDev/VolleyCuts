@@ -98,6 +98,7 @@ def test_score_automation_exports_reviewable_mp4_during_synthetic_capture(tmp_pa
             assert capture.status()["continuous_seconds"] >= 25
             print("automation_e2e: enabling after old-event checkpoint", flush=True)
             preactivation_event_ids = {event["id"] for event in changes}
+            await automation.begin_match(label="Partida sintética")
             await automation.configure(enabled=True, threshold=40, experimental=True)
             started_segments = capture.status()["segments"]
             assert automation_repo.cursor()[1] == max(changes, key=lambda e: e["pts"])["id"]

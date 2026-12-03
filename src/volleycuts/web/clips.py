@@ -39,6 +39,18 @@ def public(row: dict | None) -> dict | None:
 def router_for_clips(manager):
     router = APIRouter()
 
+    def with_automation(rows):
+        from volleycuts.scoring.repository import AutomationRepository
+
+        result = [public(row) for row in rows]
+        if result:
+            metadata = AutomationRepository(manager.repo.path).clip_metadata(
+                [row["id"] for row in result]
+            )
+            for row in result:
+                row["automation"] = metadata.get(row["id"])
+        return result
+
     @router.get("/api/v1/clips/config")
     async def config():
         return {"config": manager.repo.config()}
@@ -84,15 +96,24 @@ def router_for_clips(manager):
             return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     @router.get("/api/v1/clips")
-    async def list_clips():
-        return {"clips": [public(row) for row in manager.repo.list()]}
+    async def list_clips(match_id: str | None = None):
+        if match_id is not None:
+            if not re.fullmatch(r"[0-9a-f]{32}", match_id):
+                return JSONResponse(status_code=422, content={"detail": "Partida inválida"})
+            from volleycuts.scoring.repository import AutomationRepository
+
+            identifiers = AutomationRepository(manager.repo.path).match_clip_ids(match_id)
+            rows = [row for identifier in identifiers if (row := manager.repo.get(identifier))]
+        else:
+            rows = manager.repo.list()
+        return {"clips": with_automation(rows)}
 
     @router.get("/api/v1/clips/{clip_id}")
     async def get_clip(clip_id: str):
         row = manager.repo.get(clip_id) if re.fullmatch(r"[0-9a-f]{32}", clip_id) else None
         if not row:
             return JSONResponse(status_code=404, content={"detail": "Clipe não encontrado"})
-        return {"clip": public(row)}
+        return {"clip": with_automation([row])[0]}
 
     @router.post("/api/v1/clips/{clip_id}/retry-download")
     async def retry(clip_id: str):

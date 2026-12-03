@@ -36,13 +36,22 @@ def test_shell_preserves_controls_and_serves_only_allowed_static_files(tmp_path)
         for item in (
             "dashboard",
             "monitoramento",
+            "automaticos",
             "biblioteca",
             "visao",
             "historico",
             "configuracoes",
         ):
             assert f'id="page-{item}"' in page.text
-        for asset in ("ui.css", "ui.js", "volleycuts-icon.png", "clips.css", "clips.js"):
+        for asset in (
+            "ui.css",
+            "ui.js",
+            "volleycuts-icon.png",
+            "clips.css",
+            "clips.js",
+            "automation.css",
+            "automation.js",
+        ):
             response = client.get("/static/" + asset)
             assert response.status_code == 200
             assert response.headers["x-content-type-options"] == "nosniff"
@@ -51,5 +60,14 @@ def test_shell_preserves_controls_and_serves_only_allowed_static_files(tmp_path)
                 client.get("/static/" + asset, headers={"host": "evil.example"}).status_code == 403
             )
         assert client.get("/static/unknown").status_code == 404
+        assert (
+            client.post(
+                "/api/v1/score-automation/matches",
+                json={"identifier": "f" * 32},
+                headers={"Origin": "https://evil.example"},
+            ).status_code
+            == 403
+        )
+        assert client.get("/api/v1/score-automation/matches").json() == {"matches": []}
         assert "img-src 'self' data:" in page.headers["content-security-policy"]
         assert "https:" not in page.headers["content-security-policy"]

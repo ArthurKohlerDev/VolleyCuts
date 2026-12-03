@@ -60,6 +60,8 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
             "operations.js",
             "coordinator.js",
             "clips.css",
+            "automation.css",
+            "automation.js",
             "clips.js",
         }
         if asset not in assets:

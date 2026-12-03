@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 
 from volleycuts.capture.rendering import RenderError
 
@@ -32,9 +33,20 @@ class ScoreAutomationService:
         self.task: asyncio.Task | None = None
         self.quiet_since: dict[str, float] = {}
         self.error: str | None = None
+        self.control_lock = asyncio.Lock()
 
     async def start(self):
         await asyncio.to_thread(self.repo.initialize)
+        await asyncio.to_thread(self.repo.pause_after_restart)
+        # A crash may occur after creating a renderer job but before saving its ID.
+        for candidate in await asyncio.to_thread(self.repo.submitting):
+            job = await asyncio.to_thread(
+                self.local_clips.jobs.by_request_key, candidate["request_key"]
+            )
+            if job:
+                await asyncio.to_thread(self.repo.queued, candidate["candidate_id"], job["id"])
+            else:
+                await asyncio.to_thread(self.repo.recover_unsubmitted, candidate["candidate_id"])
         self.task = asyncio.create_task(self._run())
 
     async def close(self):
@@ -43,18 +55,55 @@ class ScoreAutomationService:
             await asyncio.gather(self.task, return_exceptions=True)
             self.task = None
 
-    async def configure(self, *, enabled: bool, threshold: int, experimental: bool) -> dict:
+    async def configure(
+        self,
+        *,
+        enabled: bool,
+        threshold: int,
+        experimental: bool,
+        duration: float | None = None,
+        clip_limit: int | None = None,
+    ) -> dict:
+        async with self.control_lock:
+            return await self._configure(
+                enabled=enabled,
+                threshold=threshold,
+                experimental=experimental,
+                duration=duration,
+                clip_limit=clip_limit,
+            )
+
+    async def _configure(
+        self,
+        *,
+        enabled: bool,
+        threshold: int,
+        experimental: bool,
+        duration: float | None = None,
+        clip_limit: int | None = None,
+    ) -> dict:
         if not 40 <= threshold <= 100:
             raise ValueError("invalid_threshold")
         if enabled and threshold < 60 and not experimental:
             raise ValueError("experimental_threshold_requires_explicit_enable")
+        if duration is not None and (not math.isfinite(duration) or not 5 <= duration <= 60):
+            raise ValueError("invalid_duration")
+        if clip_limit is not None and (
+            not isinstance(clip_limit, int) or not 1 <= clip_limit <= 10
+        ):
+            raise ValueError("invalid_clip_limit")
         if enabled:
             capture_config = await asyncio.to_thread(self.capture.store.config)
             vision_config = await asyncio.to_thread(self.vision.repo.config)
             profile = await asyncio.to_thread(self.vision.repo.profile, vision_config.profile_id)
             if not capture_config.get("enabled") or not capture_config.get("consent"):
                 raise ValueError("capture_consent_required")
-            if capture_config.get("buffer_seconds", 0) < 60:
+            actual_duration = (
+                duration
+                if duration is not None
+                else (await asyncio.to_thread(self.repo.config))["duration"]
+            )
+            if capture_config.get("buffer_seconds", 0) < max(60, actual_duration + 15):
                 raise ValueError("buffer_must_be_at_least_60_seconds")
             if (
                 not vision_config.enabled
@@ -68,17 +117,35 @@ class ScoreAutomationService:
             enabled=enabled,
             threshold=threshold,
             experimental=experimental,
+            duration=duration,
+            clip_limit=clip_limit,
         )
         if not enabled:
             self.quiet_since.clear()
         self.error = None
         return config
 
+    async def begin_match(self, *, label: str = "", identifier: str | None = None) -> dict:
+        async with self.control_lock:
+            return await asyncio.to_thread(
+                self.repo.begin_match, label=label, identifier=identifier
+            )
+
+    async def end_match(self, identifier: str) -> dict:
+        async with self.control_lock:
+            match = await asyncio.to_thread(self.repo.end_match, identifier)
+            self.quiet_since.clear()
+            return match
+
     def status(self) -> dict:
         config = self.repo.config()
         capture = self.capture.status()
         vision = self.vision.status()
         candidates = self.repo.list(50)
+        match = self.repo.match()
+        recent = self.repo.matches(1)
+        displayed_match = match or (recent[0] if recent else None)
+        counters = self.repo.summary(displayed_match["id"] if displayed_match else None)
         counts = {}
         for candidate in candidates:
             counts[candidate["state"]] = counts.get(candidate["state"], 0) + 1
@@ -90,10 +157,23 @@ class ScoreAutomationService:
                 state = "WAITING_FOR_DETECTOR"
             else:
                 state = "ACTIVE"
+            if match and counters["reserved"] >= match["clip_limit"]:
+                state = "LIMIT_REACHED"
+            if (
+                match
+                and match["stream_id"]
+                and capture.get("stream_id")
+                and match["stream_id"] != capture["stream_id"]
+            ):
+                state = "MATCH_CHANGED"
         return {
             "enabled": config["enabled"],
             "experimental": config["experimental"],
             "threshold": config["threshold"],
+            "clip_limit": config["clip_limit"],
+            "match": displayed_match,
+            "counters": counters,
+            "selection_policy": "LIVE_PRIORITY",
             "duration_seconds": config["duration"],
             "before_seconds": config["before_seconds"],
             "after_seconds": config["after_seconds"],
@@ -101,6 +181,8 @@ class ScoreAutomationService:
             "error": self.error,
             "capture_state": capture.get("state"),
             "vision_state": vision.get("state"),
+            "capture_error": capture.get("error"),
+            "vision_error": vision.get("error"),
             "queue": counts,
             "candidates": candidates,
         }
@@ -113,6 +195,7 @@ class ScoreAutomationService:
         while True:
             try:
                 config = await asyncio.to_thread(self.repo.config)
+                await self._reconcile_jobs()
                 if not config["enabled"]:
                     await asyncio.sleep(self.POLL_SECONDS)
                     continue
@@ -122,7 +205,9 @@ class ScoreAutomationService:
                 rows = await asyncio.to_thread(self.repo.events_after, cursor)
                 for row in rows:
                     candidate_id = await asyncio.to_thread(
-                        self.repo.ingest_event, row, config["group_window_seconds"]
+                        self.repo.ingest_event,
+                        row,
+                        min(config["group_window_seconds"], config["before_seconds"]),
                     )
                     cursor = (row["created_at"], row["event_id"])
                     if candidate_id:
@@ -150,6 +235,13 @@ class ScoreAutomationService:
             await asyncio.sleep(self.POLL_SECONDS)
 
     async def _submit(self, config: dict):
+        async with self.control_lock:
+            # Do not use a snapshot taken before the operator stopped or closed a match.
+            current = await asyncio.to_thread(self.repo.config)
+            if current["enabled"]:
+                await self._submit_locked(current)
+
+    async def _submit_locked(self, config: dict):
         capture_config = await asyncio.to_thread(self.capture.store.config)
         if capture_config.get("buffer_seconds", 0) < 60:
             for candidate in await asyncio.to_thread(self.repo.queueable):
@@ -161,8 +253,12 @@ class ScoreAutomationService:
                 )
             return
         for candidate in await asyncio.to_thread(self.repo.queueable):
-            if candidate["score"] < config["threshold"]:
+            if candidate["score"] < config["threshold"] and not candidate["slot_reserved"]:
                 await asyncio.to_thread(self.repo.finish, candidate["candidate_id"], "REJECTED")
+                continue
+            if not await asyncio.to_thread(
+                self.repo.claim_for_submission, candidate["candidate_id"]
+            ):
                 continue
             try:
                 job = await self.local_clips.request_event(
@@ -172,8 +268,8 @@ class ScoreAutomationService:
                     epoch=candidate["epoch"],
                     timeline_group=candidate["timeline_group"],
                     event_pts=candidate["event_pts"],
-                    before_seconds=config["before_seconds"],
-                    after_seconds=config["after_seconds"],
+                    before_seconds=candidate["before_seconds"],
+                    after_seconds=candidate["after_seconds"],
                 )
             except RenderError as error:
                 if error.category == "queue_full":
@@ -192,7 +288,14 @@ class ScoreAutomationService:
             await asyncio.to_thread(self.repo.queued, candidate["candidate_id"], job["id"])
 
     async def _reconcile_jobs(self):
-        for candidate in await asyncio.to_thread(self.repo.list, 500):
+        if self.local_clips is not None and hasattr(self.local_clips, "jobs"):
+            for candidate in await asyncio.to_thread(self.repo.submitting):
+                job = await asyncio.to_thread(
+                    self.local_clips.jobs.by_request_key, candidate["request_key"]
+                )
+                if job:
+                    await asyncio.to_thread(self.repo.queued, candidate["candidate_id"], job["id"])
+        for candidate in await asyncio.to_thread(self.repo.in_flight):
             if candidate["state"] != "QUEUED" or not candidate["job_id"]:
                 continue
             job = await self.local_clips.get(candidate["job_id"])

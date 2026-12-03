@@ -280,4 +280,49 @@ def initialize_database(data_dir: Path) -> Path:
                         "CREATE INDEX IF NOT EXISTS idx_score_events_candidate ON score_automation_events(candidate_id,pts)"
                     )
                     connection.execute("PRAGMA user_version = 9")
+            version = 9
+        if version == 9:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 9:
+                    columns = {
+                        r[1]
+                        for r in connection.execute("PRAGMA table_info(score_automation_config)")
+                    }
+                    if "clip_limit" not in columns:
+                        connection.execute(
+                            "ALTER TABLE score_automation_config ADD COLUMN clip_limit INTEGER NOT NULL DEFAULT 10"
+                        )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS score_automation_matches (
+                        id TEXT PRIMARY KEY, label TEXT NOT NULL, state TEXT NOT NULL,
+                        clip_limit INTEGER NOT NULL CHECK(clip_limit BETWEEN 1 AND 10),
+                        duration REAL NOT NULL CHECK(duration BETWEEN 5 AND 60),
+                        started_at TEXT NOT NULL, ended_at TEXT,
+                        broadcaster_id TEXT, stream_id TEXT,
+                        selection_policy TEXT NOT NULL DEFAULT 'LIVE_PRIORITY'
+                    )""")
+                    connection.execute(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_one_open_match ON score_automation_matches(state) WHERE state='OPEN'"
+                    )
+                    columns = {
+                        r[1]
+                        for r in connection.execute(
+                            "PRAGMA table_info(score_automation_candidates)"
+                        )
+                    }
+                    for name, definition in (
+                        ("match_id", "TEXT REFERENCES score_automation_matches(id)"),
+                        ("slot_reserved", "INTEGER NOT NULL DEFAULT 0"),
+                        ("before_seconds", "REAL NOT NULL DEFAULT 25"),
+                        ("after_seconds", "REAL NOT NULL DEFAULT 5"),
+                    ):
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE score_automation_candidates ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_score_match ON score_automation_candidates(match_id,state)"
+                    )
+                    connection.execute("PRAGMA user_version = 10")
     return path

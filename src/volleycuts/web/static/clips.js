@@ -158,15 +158,17 @@
     const meta=element('div','clip-card-meta');meta.appendChild(element('span','',sourceLabels[item.origin]||'Origem indisponível'));meta.appendChild(element('time','',formatDate(dateValue(item))));copy.appendChild(meta);
     const labels=element('div','clip-card-labels');labels.appendChild(makeBadge(stateLabel(item),stateTone(item)));
     labels.appendChild(makeBadge(reviewLabel(item),item.approval==='APPROVED'?'approved':item.approval==='REJECTED'?'rejected':'review'));copy.appendChild(labels);
+    if(item.automation){copy.appendChild(element('p','clip-card-meta',(item.automation.match_label||'Automação anterior')+' · Pontuação '+(item.automation.score??'—')));}
     select.appendChild(copy);article.appendChild(select);return article;
   }
   function listFor(rows) {
     const table=element('table','clip-list'),thead=element('thead'),head=element('tr');
-    ['Título','Origem','Processamento','Revisão','Duração','Data','Ações'].forEach(label=>head.appendChild(element('th','',label)));
+    ['Título','Partida / pontuação','Origem','Processamento','Revisão','Duração','Data','Ações'].forEach(label=>head.appendChild(element('th','',label)));
     thead.appendChild(head);table.appendChild(thead);const body=element('tbody');
     for(const item of rows){
       const row=element('tr');row.dataset.clipId=item.id;row.setAttribute('aria-selected',String(item.id===selectedId));
       row.appendChild(element('td','',item.title||'Corte sem título'));
+      row.appendChild(element('td','',item.automation?((item.automation.match_label||'Automação anterior')+' · '+(item.automation.score??'—')):'—'));
       row.appendChild(element('td','',sourceLabels[item.origin]||'Origem indisponível'));
       row.appendChild(element('td','',stateLabel(item)));row.appendChild(element('td','',reviewLabel(item)));
       row.appendChild(element('td','',duration(item)===null?'—':duration(item).toFixed(1)+' s'));
@@ -217,7 +219,7 @@
     setText('clip-detail-source',sourceLabels[item.origin]||'Origem indisponível');
     setText('clip-detail-title',item.title||'Corte sem título');
     const session=item.session_id===null||item.session_id===undefined?'Sessão não identificada':'Sessão '+item.session_id;
-    setText('clip-detail-meta',[formatDate(dateValue(item)),duration(item)===null?'Duração indisponível':Number(duration(item)).toFixed(1)+' s',session].join(' · '));
+    setText('clip-detail-meta',[formatDate(dateValue(item)),duration(item)===null?'Duração indisponível':Number(duration(item)).toFixed(1)+' s',session,item.automation?((item.automation.match_label||'Automação anterior')+' · Pontuação '+(item.automation.score??'—')):''].filter(Boolean).join(' · '));
     const error=item.error_category?(errorLabels[item.error_category]||'Detalhe técnico: '+String(item.error_category).replaceAll('_',' ')):'';
     setText('clip-detail-state',error?stateLabel(item)+' · '+error:stateLabel(item));
     playerWrap.hidden=!mediaReady(item);
@@ -257,10 +259,11 @@
     return data;
   }
   function syncAlert(message='') { listError.hidden=!message;listError.textContent=message; }
-  async function refreshLibrary() {
-    if(loading||page?.hidden)return;loading=true;syncAlert('');
+  async function refreshLibrary(force=false) {
+    if(loading||(!force&&page?.hidden))return;loading=true;syncAlert('');
     try{
-      const data=await api('/api/v1/clips');clips=Array.isArray(data.clips)?data.clips.slice(0,200):[];loaded=true;
+      const matchId=byId('clip-match').value;
+      const data=await api('/api/v1/clips'+(matchId?'?match_id='+encodeURIComponent(matchId):''));clips=Array.isArray(data.clips)?data.clips.slice(0,200):[];loaded=true;
       refreshDynamicFilters();
       if(selectedId&&!clips.some(item=>item.id===selectedId)){selectedId=null;stopPlayback();}
       render();
@@ -292,7 +295,7 @@
   byId('clip-filters').addEventListener('submit',event=>event.preventDefault());
   for(const id of controls)byId(id).addEventListener('input',()=>{lastRenderKey='';render();});
   for(const id of ['clip-source','clip-state','clip-review','clip-session','clip-sort'])byId(id).addEventListener('change',()=>{lastRenderKey='';render();});
-  byId('clip-clear').addEventListener('click',clearFilters);
+  byId('clip-clear').addEventListener('click',()=>{clearFilters();byId('clip-match').value='';refreshLibrary(true);});
   byId('clip-view-grid').addEventListener('click',()=>setView('grid'));
   byId('clip-view-list').addEventListener('click',()=>setView('list'));
   function setView(next){view=next;byId('clip-view-grid').setAttribute('aria-pressed',String(view==='grid'));byId('clip-view-list').setAttribute('aria-pressed',String(view==='list'));lastRenderKey='';render();}
@@ -314,6 +317,19 @@
     catch(error){if(error.status>=400&&error.status<500)sessionStorage.removeItem('volleycuts_clip_request');setText('clip-status',error.message||'Não foi possível solicitar o clipe oficial.');button.disabled=false;}
   });
   video.addEventListener('error',()=>{if(playbackActive){playbackActive=false;playbackButton.textContent='Reproduzir MP4';playerMessage.textContent='O MP4 não pôde ser carregado pelo servidor local.';}});
+  byId('clip-match').addEventListener('change',()=>{selectedId=null;stopPlayback();refreshLibrary(true);});
+  window.addEventListener('volleycuts:open-automation',async event=>{
+    const {matchId,clipId}=event.detail;
+    clearFilters();
+    const select=byId('clip-match');
+    if(![...select.options].some(option=>option.value===matchId))addOption(select,matchId,'Partida selecionada');
+    select.value=matchId;location.hash='biblioteca';
+    while(loading)await new Promise(resolve=>setTimeout(resolve,25));
+    await refreshLibrary(true);
+    if(clipId)selectClip(clipId);
+  });
+  async function refreshMatches(){try{const data=await api('/api/v1/score-automation/matches');const select=byId('clip-match'),value=select.value;for(const match of data.matches){let option=[...select.options].find(o=>o.value===match.id);if(!option){addOption(select,match.id,match.label);}else option.textContent=match.label;}select.value=value;}catch{}}
+  window.scheduleRefresh(async()=>{if(!page?.hidden)await refreshMatches();},5000);
   render();
   window.scheduleRefresh(async()=>{await refreshLibrary();await refreshOfficialStatus();},5000);
 })();
