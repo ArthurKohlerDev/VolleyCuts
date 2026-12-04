@@ -320,14 +320,16 @@ def test_highlights_export_reviewable_mp4_during_capture_and_measure_resources(
             )
         finally:
             sampling = False
-            await sampler
-            print("automation_e2e: shutting down", flush=True)
-            if automation_started:
-                await automation.configure(enabled=False, threshold=40, experimental=True)
-            await automation.close()
-            await vision.close()
-            await local.close()
-            await capture.stop(manual=False)
-            await capture.close()
+            try:
+                await sampler
+            finally:
+                print("automation_e2e: shutting down", flush=True)
+                if automation_started:
+                    await automation.configure(enabled=False, threshold=40, experimental=True)
+                await automation.close()
+                await vision.close()
+                await local.close()
+                await capture.stop(manual=False)
+                await capture.close()
 
     asyncio.run(exercise())

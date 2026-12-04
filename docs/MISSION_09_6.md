@@ -178,9 +178,9 @@ PYTHONUTF8 e PYTHONDONTWRITEBYTECODE habilitados:
 .venv\Scripts\python.exe -B -m pip check
 ```
 
-Resultado final: **365 testes aprovados, nenhuma falha, em 300,19 s**. O lote inclui
+Regressão local selecionada: **365 testes aprovados, nenhuma falha, em 300,19 s**. O lote inclui
 os destinos padrão e alternativo com captura, OCR, automação e FFmpeg nativos.
-Ruff format conferiu **127 arquivos**, Ruff check passou, **11 blocos/scripts JavaScript**
+Ruff format conferiu **129 arquivos** após os testes adicionais de métricas, Ruff check passou, **11 blocos/scripts JavaScript**
 foram validados e pip check não encontrou dependências incompatíveis. git diff --check
 também passou. A base 09.5 permanece limpa, e a alteração preexistente em
 docs/HOMOLOGATION.md do repositório original foi preservada.
@@ -190,4 +190,20 @@ inclui ambos. Repetições de testes focados/nativos não são somadas ao total 
 Um aviso preexistente de depreciação Starlette/AnyIO permanece. Testes da versão da
 migração e fakes do renderer foram atualizados ao novo snapshot/diagnóstico; as primeiras
 falhas de sonda e conversão Win32 foram corrigidas e cobertas. Não se contam tentativas
-falhas como aprovadas. Não foi executada a suíte completa de endurance/soak prolongado.
+falhas como aprovadas. Soak de várias horas não foi executado.
+
+### Diagnóstico das primeiras execuções da CI
+
+No commit 33b3860, a CI completa coletou 470 casos. Na execução de PR, houve
+468 aprovados, um pulado e uma falha em 996,19 s: o medidor do teste de dez minutos
+enumerava um segmento e chamava stat depois de a retenção circular já removê-lo.
+Na execução de push, houve 468 aprovados, um pulado e outra falha em 1.403,03 s:
+o coletor de métricas encontrou um runner ainda sem ProcessTree. Os dois MP4s e seus
+downloads/revisão já haviam passado nesse teste; a falha ocorreu na coleta/teardown.
+
+Foram corrigidas somente as medições dos testes: lstat único por segmento, ignorando
+apenas FileNotFoundError esperado da retenção (sem esconder PermissionError), e skip
+da árvore ainda ausente, continuando a medir processos existentes. O teardown do teste
+nativo agora fecha seus serviços mesmo se o sampler falhar. Três casos determinísticos
+de regressão passaram em 3,05 s. As verificações e limites de produto não foram afrouxados.
+O teste nativo de dez minutos e a nova CI completa são repetidos após essa correção.
