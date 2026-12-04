@@ -16,11 +16,43 @@ from volleycuts.capture.runner import Toolchain
 from volleycuts.clips.vod import run_tool, validate
 from volleycuts.core.config import load_settings
 from volleycuts.web.app import create_app
+from volleycuts.vod.service import VodService
 
 pytestmark = pytest.mark.skipif(
     not (os.getenv("VOLLEYCUTS_TEST_FFMPEG_DIR") and os.getenv("VOLLEYCUTS_TESSDATA_DIR")),
     reason="Native FFmpeg/OCR tools not configured",
 )
+
+
+def test_short_terminal_block_is_not_false_media_corruption(tmp_path):
+    async def exercise():
+        tools_dir = Path(os.environ["VOLLEYCUTS_TEST_FFMPEG_DIR"])
+        tools = Toolchain("", tools_dir / "ffmpeg.exe", tools_dir / "ffprobe.exe")
+        source = tmp_path / "fractional-tail.mp4"
+        await run_tool(
+            [
+                str(tools.ffmpeg),
+                "-v",
+                "error",
+                "-nostdin",
+                "-n",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=64x64:r=30",
+                "-t",
+                "2.1",
+                "-c:v",
+                "libx264",
+                "-threads",
+                "1",
+                str(source),
+            ]
+        )
+        raw = await VodService._frames(None, tools, source, 2, 0.1, 64, 64)
+        assert len(raw) in (0, 64 * 64 * 3)
+
+    asyncio.run(exercise())
 
 
 def test_native_vod_full_pipeline_library_restart_and_prior_integrity(tmp_path):

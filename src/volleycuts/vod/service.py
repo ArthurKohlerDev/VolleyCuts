@@ -263,7 +263,9 @@ class VodService:
             maximum=20 * 1024**2,
         )
         size = width * height * 3
-        if len(raw) % size or len(raw) // size < max(1, math.floor(seconds * FPS) - 1):
+        # An EOF tail shorter than one sample may legitimately emit no frame.
+        minimum = 0 if seconds < 1 / FPS else max(1, math.floor(seconds * FPS) - 1)
+        if len(raw) % size or len(raw) // size < minimum:
             raise AnalysisError("incomplete_media")
         return raw
 

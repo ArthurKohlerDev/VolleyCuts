@@ -78,7 +78,8 @@ Revisões humanas conservam os snapshots de nota/confianças/justificativas exis
 Fase A lê o arquivo do início ao fim em blocos de 4 s, a 3 amostras/s, até 960×540.
 Não descarta blocos por atraso como o modo LIVE. Os tempos são segundos normalizados
 do arquivo; FFmpeg faz seek e amostragem temporal. Arquivos sem origem próxima de zero,
-sem áudio/vídeo decodificável ou com bloco incompleto são recusados. VFR e HUDs reais
+sem áudio/vídeo decodificável ou com bloco incompleto são recusados. Uma cauda
+terminal menor que 1/3 s pode não produzir amostra; isso não é tratado como corrupção. VFR e HUDs reais
 não têm homologação específica. Amostragem não significa reconhecimento de todos os frames.
 
 Só incrementos unitários confirmados por OCR abrem candidatos; resets não são pontos.
@@ -154,7 +155,27 @@ O reteste focado passou. Uma coleta conjunta revelou colisão de nomes de módul
 o teste nativo foi renomeado para `test_vod_native.py`. Essas tentativas não contam
 como regressão completa aprovada.
 
-**Resultado final da regressão: a registrar após término.**
+A execução longa encontrou ainda duas expectativas legadas de monitoramento fixadas
+no esquema 13. Foram atualizadas para 14, mantendo a lista exata de tabelas acrescida
+somente de vod_jobs/vod_candidates. Um primeiro reteste sob carga expôs a espera fixa
+de 20 ms no handoff EventSub; trocada pela espera do callback (timeout 1 s), mantendo
+a afirmação de que o socket anterior só fecha após welcome do novo. **45 testes de
+monitoramento passaram em 8,53 s** no reteste final. Não houve mudança no EventSub do produto.
+
+**Regressão concluída em lotes: 515 testes distintos aprovados, 1 soak opcional
+pulado, nenhuma falha pendente após retestes.** A execução integral coletou 513
+casos: **510 aprovados, 2 falhas nas expectativas de esquema descritas acima,
+1 pulado e 1 aviso**, em **1.114,11 s (18 min 34 s)**. As duas falhas passaram no
+reteste dos 45 casos de monitoramento; não se apresenta a primeira execução como verde.
+A captura circular nativa de dez minutos, os dois casos LIVE com destinos padrão/outra
+letra e a automação de cortes passaram nessa execução integral. Lote VOD final: **43 testes aprovados, zero
+falhas/ignorados, 31,87 s**, incluindo OCR/FFmpeg reais, cancelamento/repetição e
+bloco terminal fracionário. O lote focado com compatibilidade de automação teve
+**53 aprovados em 7,47 s**; não somar repetições. Ruff format/check de 137 arquivos,
+12 blocos/scripts JavaScript e pip check aprovados. Um aviso Starlette/AnyIO da base.
+A coleta longa começou antes de três testes adicionais, que estão cobertos no lote
+VOD final; o total distinto acima vem da união dos IDs aprovados nos relatórios JUnit
+(regressão integral, monitoramento corrigido e VOD final), sem somar repetições.
 
 ## Evidência nativa e comparação
 
@@ -206,3 +227,11 @@ Revisão do PR rascunho; instalação de teste separada; perfil real calibrado; 
 HD físico; volumes longos/VFR e consumo no hardware alvo; futura origem
 Twitch restrita e temporalmente validada com consentimento específico do operador.
 Sem merge, deploy, acesso a mídia privada ou mudança nos MP4s/bancos anteriores.
+
+## Publicação
+
+[PR #16 em rascunho](https://github.com/ArthurKohlerDev/VolleyCuts/pull/16), sobre a
+09.6. Primeiro incremento: `1b75d1128022e3a3939ba3b3f81e53b2d1b7ee15`. Sem merge.
+
+Resumo de validação sanitizado: [MISSION_09_7_VALIDATION.json](MISSION_09_7_VALIDATION.json).
+A CI do commit final é independente desta evidência local; conferir o estado no PR.

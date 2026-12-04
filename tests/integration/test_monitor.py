@@ -314,16 +314,18 @@ def test_eventsub_handoff_preserves_old_until_welcome():
             return new
 
         received = []
+        notified = asyncio.Event()
 
         async def callback(kind):
             received.append(kind)
+            notified.set()
 
         eventsub = EventSub(FakeAuth(), callback, connector=connector)
         task = asyncio.create_task(
             eventsub._handoff(old, "wss://eventsub.wss.twitch.tv/ws?session=fake", "11")
         )
         old.queue.put_nowait(json.dumps(message("notification")))
-        await asyncio.sleep(0.02)
+        await asyncio.wait_for(notified.wait(), timeout=1)
         assert not old.closed and received == ["notification"]
         new.queue.put_nowait(json.dumps(welcome("socket2")))
         selected, _, _ = await task
@@ -561,7 +563,7 @@ def test_migration_version_and_no_future_tables(tmp_path):
     path = initialize_database(tmp_path)
     initialize_database(tmp_path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 14
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert tables == {
             "monitor_config",
@@ -585,6 +587,8 @@ def test_migration_version_and_no_future_tables(tmp_path):
             "bot_runs",
             "highlight_reviews",
             "local_clip_storage_config",
+            "vod_jobs",
+            "vod_candidates",
             "score_automation_cursor",
             "score_automation_candidates",
             "score_automation_events",
@@ -714,7 +718,7 @@ def test_migration_preserves_existing_unrelated_data(tmp_path):
     initialize_database(tmp_path)
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT value FROM existing").fetchone() == ("preserved",)
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 14
 
 
 def test_restart_reactivates_existing_stream_without_new_history(tmp_path):
