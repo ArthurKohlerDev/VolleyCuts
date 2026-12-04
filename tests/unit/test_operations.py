@@ -80,3 +80,23 @@ def test_automation_panel_explicit_controls_matches_and_recovery_states():
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_bot_panel_never_controls_modules_separately():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is required for bot UI tests")
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            node,
+            str(root / "tests/unit/ui_bot.cjs"),
+            str(root / "src/volleycuts/web/static/bot.js"),
+            str(root / "src/volleycuts/web/static/bot.html"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

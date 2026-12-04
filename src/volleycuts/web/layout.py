@@ -14,6 +14,7 @@ def render_layout(auth: str, monitor: str, clips: str, capture: str, vision: str
     # Scripts retain their existing IDs and event handlers, including the history list.
     history = '<h2>Histórico de transmissões</h2><ul id="sessions"></ul>'
     navigation = [
+        ("bot", "Meu bot", "pulse"),
         ("dashboard", "Dashboard", "grid"),
         ("monitoramento", "Monitoramento", "pulse"),
         ("automaticos", "Clipes automáticos", "pulse"),
@@ -34,10 +35,18 @@ def render_layout(auth: str, monitor: str, clips: str, capture: str, vision: str
         f'<a href="#{key}" data-page="{key}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{icons[icon]}</svg>{label}</a>'
         for key, label, icon in navigation
     )
+    first_end = links.index("</a>") + 4
+    links = (
+        links[:first_end]
+        + '<details class="advanced-nav"><summary>Área avançada</summary>'
+        + links[first_end:]
+        + "</details>"
+    )
     static = Path(__file__).parent / "static"
     dashboard = (static / "dashboard.html").read_text(encoding="utf-8")
     overview = (static / "monitor.html").read_text(encoding="utf-8")
     panels = {
+        "bot": (static / "bot.html").read_text(encoding="utf-8"),
         "dashboard": dashboard,
         "monitoramento": overview + monitor_content + fragment(capture),
         "biblioteca": fragment(clips),
@@ -50,6 +59,6 @@ def render_layout(auth: str, monitor: str, clips: str, capture: str, vision: str
         f'<section class="page" id="page-{name}" aria-labelledby="title-{name}" hidden><h1 class="page-title" id="title-{name}">{label}</h1><div class="card">{panels[name]}</div></section>'
         for name, label, _ in navigation
     )
-    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VolleyCuts</title><link rel="stylesheet" href="/static/ui.css"><link rel="stylesheet" href="/static/operations.css"><link rel="stylesheet" href="/static/clips.css"><link rel="stylesheet" href="/static/automation.css"><script src="/static/coordinator.js"></script></head><body>
+    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VolleyCuts</title><link rel="stylesheet" href="/static/ui.css"><link rel="stylesheet" href="/static/operations.css"><link rel="stylesheet" href="/static/clips.css"><link rel="stylesheet" href="/static/automation.css"><link rel="stylesheet" href="/static/bot.css"><script src="/static/coordinator.js"></script></head><body>
     <a class="skip" href="#main">Ir para o conteúdo</a><aside class="sidebar"><div class="brand"><img src="/static/volleycuts-icon.png" alt=""><div><strong>VolleyCuts</strong><small>ESTÚDIO DE CLIPES</small></div></div><div class="nav-label">WORKSPACE</div><nav aria-label="Navegação principal">{links}</nav><div class="sidebar-foot">VolleyCuts <span id="side-version">—</span><br><small>Seu estúdio local</small></div></aside>
-    <div class="shell"><header class="topbar"><div><span class="eyebrow">SEU WORKSPACE</span><div class="top-title">VolleyCuts <span>/</span> <span id="current-page">Dashboard</span></div></div><div class="status-row" aria-label="Estados dos serviços"><span class="status" id="header-auth">Twitch: carregando…</span><span class="status" id="header-live">Live: carregando…</span><span class="status" id="header-capture">Captura: carregando…</span><span class="version" id="header-version">v—</span></div></header><main id="main" tabindex="-1">{sections}</main></div><script src="/static/ui.js"></script><script src="/static/operations.js"></script><script src="/static/clips.js"></script><script src="/static/automation.js"></script></body></html>"""
+    <div class="shell"><header class="topbar"><div><span class="eyebrow">SEU WORKSPACE</span><div class="top-title">VolleyCuts <span>/</span> <span id="current-page">Dashboard</span></div></div><div class="status-row" aria-label="Estados dos serviços"><span class="status" id="header-auth">Twitch: carregando…</span><span class="status" id="header-live">Live: carregando…</span><span class="status" id="header-capture">Captura: carregando…</span><span class="version" id="header-version">v—</span></div></header><main id="main" tabindex="-1">{sections}</main></div><script src="/static/ui.js"></script><script src="/static/operations.js"></script><script src="/static/clips.js"></script><script src="/static/automation.js"></script><script src="/static/bot.js"></script></body></html>"""

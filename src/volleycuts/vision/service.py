@@ -36,6 +36,8 @@ class VisionService:
     def _reset_metrics(self):
         self.frames_processed = self.frames_discarded = self.segments_discarded = 0
         self.extraction_failures = self.ocr_failures = 0
+        self.expired_segments = 0
+        self.last_extraction_error = None
         self.events_detected = 0
         self.last_latency = self.maximum_latency = 0.0
         self.observations = []
@@ -150,6 +152,7 @@ class VisionService:
                 await asyncio.sleep(1)
 
     async def _decode(self):
+        consecutive_errors = 0
         while not self.halt.is_set():
             try:
                 row = await asyncio.wait_for(self.segment_queue.get(), timeout=0.5)
@@ -158,6 +161,7 @@ class VisionService:
             try:
                 frames = await self.extractor.extract(row, self.config.fps)
                 watermark = await asyncio.to_thread(self.repo.watermark, self.profile.id)
+                consecutive_errors = 0
                 for frame in frames:
                     if frame.key <= watermark:
                         continue
@@ -168,10 +172,23 @@ class VisionService:
                     self.frame_queue.put_nowait(frame)
             except asyncio.CancelledError:
                 raise
-            except Exception:
-                self.extraction_failures += 1
+            except Exception as exc:
+                category = (
+                    exc.category if isinstance(exc, VisionError) else "frame_extraction_failed"
+                )
+                self.last_extraction_error = category
                 self.segments_discarded += 1
-                self.state, self.error = "DEGRADED", "frame_extraction_failed"
+                if category == "segment_expired":
+                    self.expired_segments += 1
+                    continue
+                self.extraction_failures += 1
+                consecutive_errors += 1
+                self.state, self.error = "DEGRADED", category
+                if consecutive_errors >= 3:
+                    self.state = "ERROR"
+                    self.halt.set()
+                    return
+                await asyncio.sleep(0.5 * 2 ** (consecutive_errors - 1))
 
     async def _analyze(self):
         consecutive_errors = 0
@@ -207,7 +224,7 @@ class VisionService:
                     self.state = "ERROR"
                     self.halt.set()
                     return
-                await asyncio.sleep(1)
+                await asyncio.sleep(2 ** (consecutive_errors - 1))
 
     def dependencies(self):
         return diagnostics(getattr(self.capture, "toolchain", None))
@@ -225,6 +242,8 @@ class VisionService:
             "frames_discarded": self.frames_discarded,
             "segments_discarded": self.segments_discarded,
             "extraction_failures": self.extraction_failures,
+            "expired_segments": self.expired_segments,
+            "last_extraction_error": self.last_extraction_error,
             "ocr_failures": self.ocr_failures,
             "frame_queue": self.frame_queue.qsize(),
             "segment_queue": self.segment_queue.qsize(),

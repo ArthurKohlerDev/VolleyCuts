@@ -325,4 +325,41 @@ def initialize_database(data_dir: Path) -> Path:
                         "CREATE INDEX IF NOT EXISTS idx_score_match ON score_automation_candidates(match_id,state)"
                     )
                     connection.execute("PRAGMA user_version = 10")
+            version = 10
+        if version == 10:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute("PRAGMA user_version").fetchone()[0] == 10:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS bot_config (
+                        id INTEGER PRIMARY KEY CHECK(id=1), requested INTEGER NOT NULL DEFAULT 0,
+                        window_seconds INTEGER NOT NULL DEFAULT 1800,
+                        window_limit INTEGER NOT NULL DEFAULT 10,
+                        owned_capture INTEGER NOT NULL DEFAULT 0,
+                        owned_vision INTEGER NOT NULL DEFAULT 0,
+                        owned_monitor INTEGER NOT NULL DEFAULT 0,
+                        last_failure TEXT, failure_at TEXT
+                    )""")
+                    connection.execute("INSERT OR IGNORE INTO bot_config(id) VALUES(1)")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS bot_runs (
+                        id TEXT PRIMARY KEY, broadcaster_id TEXT NOT NULL, stream_id TEXT NOT NULL,
+                        started_at REAL NOT NULL, window_seconds INTEGER NOT NULL,
+                        window_limit INTEGER NOT NULL, last_window INTEGER NOT NULL DEFAULT 0,
+                        state TEXT NOT NULL DEFAULT 'ACTIVE', UNIQUE(broadcaster_id,stream_id)
+                    )""")
+                    columns = {
+                        r[1]
+                        for r in connection.execute("PRAGMA table_info(score_automation_matches)")
+                    }
+                    for name, definition in (
+                        ("scope_kind", "TEXT NOT NULL DEFAULT 'MANUAL_MATCH'"),
+                        ("bot_run_id", "TEXT REFERENCES bot_runs(id)"),
+                    ):
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE score_automation_matches ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_bot_run_scope ON score_automation_matches(bot_run_id)"
+                    )
+                    connection.execute("PRAGMA user_version=11")
     return path

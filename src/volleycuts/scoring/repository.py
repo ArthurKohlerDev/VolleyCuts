@@ -98,7 +98,15 @@ class AutomationRepository:
             db.commit()
         return self.config()
 
-    def begin_match(self, *, label: str = "", identifier: str | None = None) -> dict:
+    def begin_match(
+        self,
+        *,
+        label: str = "",
+        identifier: str | None = None,
+        scope_kind: str = "MANUAL_MATCH",
+        bot_run_id: str | None = None,
+        clip_limit: int | None = None,
+    ) -> dict:
         identifier = identifier or uuid4().hex
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -106,19 +114,35 @@ class AutomationRepository:
                 "SELECT * FROM score_automation_matches WHERE id=?", (identifier,)
             ).fetchone()
             if previous:
+                if (
+                    scope_kind == "LIVE_WINDOW"
+                    and previous["scope_kind"] == scope_kind
+                    and previous["bot_run_id"] == bot_run_id
+                ):
+                    db.execute(
+                        "UPDATE score_automation_matches SET state='OPEN',ended_at=NULL WHERE id=?",
+                        (identifier,),
+                    )
+                    return dict(
+                        db.execute(
+                            "SELECT * FROM score_automation_matches WHERE id=?", (identifier,)
+                        ).fetchone()
+                    )
                 return dict(previous)
             if db.execute("SELECT 1 FROM score_automation_matches WHERE state='OPEN'").fetchone():
                 raise ValueError("match_already_open")
             config = db.execute("SELECT * FROM score_automation_config WHERE id=1").fetchone()
             number = db.execute("SELECT COUNT(*) FROM score_automation_matches").fetchone()[0] + 1
             db.execute(
-                "INSERT INTO score_automation_matches(id,label,state,clip_limit,duration,started_at) VALUES(?,?,'OPEN',?,?,?)",
+                "INSERT INTO score_automation_matches(id,label,state,clip_limit,duration,started_at,scope_kind,bot_run_id) VALUES(?,?,'OPEN',?,?,?,?,?)",
                 (
                     identifier,
                     label.strip() or f"Partida {number}",
-                    config["clip_limit"],
+                    clip_limit if clip_limit is not None else config["clip_limit"],
                     config["duration"],
                     self._now(),
+                    scope_kind,
+                    bot_run_id,
                 ),
             )
             db.execute("UPDATE score_automation_config SET enabled=0 WHERE id=1")
@@ -417,8 +441,8 @@ class AutomationRepository:
                                 now,
                                 now,
                                 match["id"],
-                                config["before_seconds"],
-                                config["after_seconds"],
+                                match["duration"] - min(5.0, match["duration"] / 6),
+                                min(5.0, match["duration"] / 6),
                             ),
                         )
                     db.execute(

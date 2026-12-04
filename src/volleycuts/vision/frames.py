@@ -12,6 +12,7 @@ from volleycuts.capture.runner import Toolchain
 from volleycuts.clips.winfiles import ManagedRead, managed_capture_epoch
 from volleycuts.vision.models import Frame, VisionError
 from volleycuts.vision.processes import command
+from volleycuts.storage.capture import CaptureStorageError
 
 
 class FrameExtractor:
@@ -24,14 +25,13 @@ class FrameExtractor:
         async with self.lock:
             lease = None
             tree = None
+            phase = "reservation"
             try:
                 if not 0.5 <= fps <= 6 or row["duration"] > 6:
                     raise VisionError("segment_too_large")
                 lease = await asyncio.to_thread(
-                    self.capture.store.reserve_window,
-                    epoch=row["epoch"],
-                    start=row["video_start"],
-                    end=row["video_end"],
+                    self.capture.store.reserve_segment,
+                    row["id"],
                 )
                 if len(lease["segments"]) != 1 or lease["segments"][0]["id"] != row["id"]:
                     raise VisionError("ambiguous_segment")
@@ -47,6 +47,7 @@ class FrameExtractor:
                             raise VisionError("segment_size_changed")
                         source = str(root / "originals" / row["relative_path"])
                         tree = self.tree = ProcessTree()
+                        phase = "probe"
                         probe = await command(
                             tree,
                             [
@@ -95,6 +96,7 @@ class FrameExtractor:
                         height = max(4, int(row["height"] * ratio) // 2 * 2)
                         expression = "+".join(f"eq(n\\,{i})" for i, _ in selected)
                         frame_size = width * height * 3
+                        phase = "decode"
                         raw = await command(
                             tree,
                             [
@@ -146,8 +148,23 @@ class FrameExtractor:
                         opened.close()
             except asyncio.CancelledError:
                 raise
-            except VisionError:
+            except CaptureStorageError as error:
+                category = (
+                    str(error)
+                    if str(error) in {"segment_expired", "reservation_capacity", "segment_invalid"}
+                    else "segment_reservation_failed"
+                )
+                raise VisionError(category) from None
+            except TimeoutError:
+                raise VisionError("frame_" + phase + "_timeout") from None
+            except FileNotFoundError:
+                raise VisionError("segment_missing") from None
+            except VisionError as error:
+                if error.category == "media_process_failed":
+                    raise VisionError("frame_" + phase + "_failed") from None
                 raise
+            except (KeyError, ValueError, TypeError):
+                raise VisionError("frame_metadata_invalid") from None
             except Exception:
                 raise VisionError("frame_extraction_failed") from None
             finally:

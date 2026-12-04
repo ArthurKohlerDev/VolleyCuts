@@ -2,7 +2,22 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status: Missões 01–04 e 05.1 em revisão; Missão 05.3 em revisão no PR #5; Missão 06 em revisão no PR #6. Homologação humana e integração pendentes.**
+**Status desta branch: Missão 09.4 experimental em revisão, sobre a 09.3. Homologação humana e integração pendentes; não há merge das missões anteriores.**
+
+## Abrir e usar o bot no Windows
+
+Com o ambiente Python e as ferramentas do projeto preparados, dê dois cliques em
+**Iniciar VolleyCuts.cmd**. O painel abre em **Meu bot**. Depois da configuração inicial
+da conta Twitch, canal e perfil de placar, confirme a captura e clique **INICIAR BOT**.
+O bot aguarda a live, inicia recepção/OCR/cortes e salva MP4s locais para revisar na
+Biblioteca. Use **PARAR BOT** para encerrar o ciclo. Não é necessário PowerShell para
+operar os módulos; configuração inicial e diagnóstico ficam na **Área avançada**.
+
+Enquanto não há delimitação homologada de partidas, o volume é provisório por tempo:
+padrão de até 10 envios a cada 30 minutos, com renovação automática durante a live.
+Isso não é apresentado como dez melhores jogadas nem como cota por partida detectada.
+Dados do launcher ficam em `%LOCALAPPDATA%\VolleyCuts\app`; nada é copiado de outras
+instalações. Fluxo, investigação de falhas, recuperação e testes: [Missão 09.4](docs/MISSION_09_4.md).
 
 VolleyCuts é um robô local para acompanhar lives da Twitch, detectar momentos relevantes durante a transmissão e preparar vídeos curtos para TikTok, Instagram Reels e YouTube Shorts. O primeiro jogo suportado será Just Volleyball; novos jogos poderão ser adicionados por módulos.
 

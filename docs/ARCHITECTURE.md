@@ -1,5 +1,15 @@
 # Arquitetura técnica proposta
 
+## Extensão 09.4 — coordenação autônoma
+
+`BotCoordinator` gerencia a intenção opt-in, espera por live e a ativação sequencial de
+Monitor/Capture/Vision/Scoring existentes, sem outro motor de mídia. Identidade persistida
+por ID Twitch e intervalos provisórios de volume substituem partidas manuais no uso normal.
+O estágio STARTING exige mídia pré-evento; RECOVERING aplica orçamento/backoff limitados.
+Ownership permite parar somente módulos próprios e retomar cotas sem duplicar jobs.
+O decoder fixa segmentos por ID atomicamente com a retenção. Fluxo, evidências, causas
+prováveis e limitações: [MISSION_09_4.md](MISSION_09_4.md).
+
 ## Extensão 09.3 — partidas e controle pelo painel
 
 A UI usa a API `score-automation` existente. Partidas manuais persistidas delimitam a

@@ -14,6 +14,16 @@
 
 # Changelog
 
+## Não lançado — Missão 09.4 (experimental)
+
+- Coordenador opt-in e painel INICIAR/PARAR BOT sobre os serviços existentes, com
+  espera por live, aquecimento do buffer, recuperação limitada e ownership persistente.
+- Controle provisório de volume por intervalos ao longo da live; sem delimitação
+  automática homologada de partidas ou alegação de relevância esportiva.
+- Reserva atômica do segmento visual por ID, expiração distinta de falha e diagnóstico
+  de probe/decode/timeout, preservando captura e MP4s.
+- Abertura Windows por duplo clique, backend sem janela e pipes binários preservados.
+
 ## Não lançado — Missão 09.3 (experimental)
 
 - Controles de clipes automáticos no painel, com partida manual, pontuação, duração,

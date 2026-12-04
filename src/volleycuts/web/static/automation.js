@@ -20,11 +20,12 @@
   function warning() { el('auto-experimental-warning').hidden=!(Number(el('auto-threshold').value)<60||el('auto-experimental').checked); }
   function controls() {
     const open=snapshot?.match?.state==='OPEN';
-    el('auto-begin').disabled=busy||!fresh||open;
-    el('auto-end').disabled=busy||!fresh||!open;
-    el('auto-start').disabled=busy||!fresh||!open||Boolean(snapshot?.enabled);
-    el('auto-stop').disabled=busy;
-    el('auto-save').disabled=busy||!fresh;
+    const managed=Boolean(snapshot?.managed_by_bot);
+    el('auto-begin').disabled=busy||!fresh||open||managed;
+    el('auto-end').disabled=busy||!fresh||!open||managed;
+    el('auto-start').disabled=busy||!fresh||!open||Boolean(snapshot?.enabled)||managed;
+    el('auto-stop').disabled=busy||managed;
+    el('auto-save').disabled=busy||!fresh||managed;
     el('auto-duration').disabled=busy||open;
     el('auto-limit').disabled=busy||open;
     el('auto-library').disabled=!snapshot?.match;
@@ -33,11 +34,14 @@
   function render(status) {
     snapshot=status;fresh=true;
     const match=status.match,open=match?.state==='OPEN',count=status.counters;
+    text('auto-scope-kind',match?.scope_kind==='LIVE_WINDOW'?'INTERVALO PROVISÓRIO POR TEMPO':'PARTIDA MANUAL');
+    el('auto-library').textContent=match?.scope_kind==='LIVE_WINDOW'?'Ver intervalo na Biblioteca':'Ver partida na Biblioteca';
     if(matchKey&&match?.id===matchKey)matchKey=null;
-    const badge=el('auto-state');badge.textContent=states[status.state]||'Estado indisponível';badge.dataset.tone=status.error?'error':status.state==='ACTIVE'?'ok':'idle';
+    const timed=match?.scope_kind==='LIVE_WINDOW';
+    const badge=el('auto-state');badge.textContent=timed&&status.state==='LIMIT_REACHED'?'Limite do intervalo atingido':states[status.state]||'Estado indisponível';badge.dataset.tone=status.error?'error':status.state==='ACTIVE'?'ok':'idle';
     if(!dirty&&!busy){el('auto-threshold').value=status.threshold;el('auto-experimental').checked=status.experimental;el('auto-duration').value=status.duration_seconds;el('auto-limit').value=status.clip_limit;warning();}
     text('auto-match-title',match?(match.label+(open?' · em andamento':' · encerrada')):'Nenhuma partida iniciada');
-    text('auto-match-copy',open?'Encerre a partida ao terminar o jogo. Parar os cortes não cria outra partida.':'Inicie uma nova partida quando estiver pronto para jogar.');
+    text('auto-match-copy',timed?'Intervalo provisório de volume do bot, sem detecção automática de partidas.':open?'Encerre a partida ao terminar o jogo. Parar os cortes não cria outra partida.':'Inicie uma nova partida quando estiver pronto para jogar.');
     text('auto-quota',count.reserved+' / '+(match?.clip_limit||status.clip_limit)+' envios');
     el('auto-progress').max=match?.clip_limit||status.clip_limit;el('auto-progress').value=count.reserved;
     for(const key of ['candidates','generated','rejected','errors'])text('auto-count-'+key,count[key]);
@@ -46,10 +50,11 @@
     text('auto-guidance',status.state==='MATCH_CHANGED'?'A transmissão mudou. Encerre esta partida e inicie outra para continuar.':status.state==='LIMIT_REACHED'?'Limite atingido. Os cortes já enviados continuam; encerre a partida ao terminar o jogo.':status.state==='WAITING_FOR_DETECTOR'?'Confira a calibração e os erros em Reconhecimento visual. A captura continua independente.':status.enabled?'Acompanhe os candidatos e revise os MP4s na Biblioteca.':open?'Pronto para ativar: confirme captura, consentimento e detector configurado.':'Inicie uma partida para habilitar os cortes.');
     if(status.vision_error)message(reasons[status.vision_error]||'Falha no reconhecimento. Confira a calibração e os erros em Reconhecimento visual.',true);
     if(status.error)message(reasons[status.error]||'Falha na automação. Confira os serviços no Monitoramento.',true);
+    if(status.managed_by_bot){text('auto-match-copy','O bot controla este intervalo; ele não representa uma partida detectada.');text('auto-guidance','Use INICIAR/PARAR BOT na tela principal. Os controles avançados ficam somente para diagnóstico enquanto ele está ligado.');}
     const tbody=el('auto-candidates');tbody.replaceChildren();
     const rows=status.candidates.filter(c=>c.match_id===match?.id).slice(0,20);
     for(const row of rows){const tr=document.createElement('tr');for(const value of [row.score??'—',candidates[row.state]||'Aguardando',reasons[row.error_category]||(row.error_category?'Falha no processamento; confira Monitoramento':row.state==='REJECTED'?'Abaixo da pontuação mínima':'—')]){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}const td=document.createElement('td');if(row.job_id){const button=document.createElement('button');button.type='button';button.className='auto-secondary';button.textContent='Ver na Biblioteca';button.onclick=()=>library(row.match_id,row.job_id);td.appendChild(button);}else td.textContent='—';tr.appendChild(td);tbody.appendChild(tr);}
-    if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='Nenhum candidato nesta partida.';tr.appendChild(td);tbody.appendChild(tr);}
+    if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent=timed?'Nenhum candidato neste intervalo.':'Nenhum candidato nesta partida.';tr.appendChild(td);tbody.appendChild(tr);}
     controls();
   }
   async function refresh(force=false) {

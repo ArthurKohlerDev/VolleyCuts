@@ -48,12 +48,12 @@ def error_response(error):
     )
 
 
-def score_automation_router(service):
+def score_automation_router(service, bot_active=lambda: False):
     router = APIRouter()
 
     @router.get("/api/v1/score-automation/status")
     async def status():
-        return service.status()
+        return {**service.status(), "managed_by_bot": bool(bot_active())}
 
     @router.get("/api/v1/score-automation/config")
     async def config():
