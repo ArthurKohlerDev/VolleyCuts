@@ -7,7 +7,6 @@ import json
 import math
 import os
 import re
-import shutil
 import time
 from pathlib import Path
 
@@ -26,6 +25,14 @@ from volleycuts.clips.winfiles import (
 from volleycuts.storage.capture import CaptureStorageError
 from volleycuts.storage.clips import ClipRepository
 from volleycuts.storage.render_jobs import ACTIVE_STATES, RenderJobError, RenderJobRepository
+from volleycuts.storage.local_clips import LocalStorageRepository, LocalStorageError
+from volleycuts.clips.local_storage import (
+    inspect_destination,
+    local_directory,
+    separate_from_buffer,
+    volume_serial,
+    MIN_OUTPUT,
+)
 
 
 class RenderError(Exception):
@@ -45,6 +52,10 @@ class LocalClipService:
         self.capture, self.clips, self.data_dir = capture, clips, data_dir
         self.root = (data_dir / "clips").absolute()
         self.jobs = RenderJobRepository(clips.path, self.root)
+        self.storage = LocalStorageRepository(clips.path)
+        self.destination_lock = asyncio.Lock()
+        self.last_storage_error = None
+        self.recovery_at = 0.0
         self.worker: asyncio.Task | None = None
         self.lease_worker: asyncio.Task | None = None
         self.wake = asyncio.Event()
@@ -54,19 +65,16 @@ class LocalClipService:
     async def start(self):
         previous_jobs = await asyncio.to_thread(self.jobs.active)
         await asyncio.to_thread(self.jobs.recover)
-        await asyncio.to_thread(self._recover_temporary_files)
         for job in previous_jobs:
             if job["state"] not in {"RENDERING", "VALIDATING"}:
                 continue
             if job["state"] == "VALIDATING":
-                adopted = await asyncio.to_thread(self._recover_validating_output, job)
-                if not adopted:
-                    await asyncio.to_thread(self.jobs.fail, job["id"], "interrupted_render")
-                    await asyncio.to_thread(self._remove_unregistered_output, job)
+                await asyncio.to_thread(self._recover_validation, job)
             if job["reservation_token"]:
                 await asyncio.to_thread(
                     self.capture.store.release_reservation, job["reservation_token"]
                 )
+        await asyncio.to_thread(self._recover_temporary_files)
         for job in await asyncio.to_thread(self.jobs.active):
             if job["state"] in {"REQUESTED", "WAITING_MEDIA", "RESERVED"}:
                 token = job["reservation_token"]
@@ -99,6 +107,10 @@ class LocalClipService:
             await asyncio.sleep(30)
 
     def _recover_validating_output(self, job: dict) -> bool:
+        root = Path(job["storage_root"])
+        observed_serial = volume_serial(root)
+        if job.get("volume_serial") and observed_serial != job["volume_serial"]:
+            raise LocalStorageError("local_storage_volume_changed")
         size = job.get("file_size")
         duration = job.get("rendered_duration")
         width, height = job.get("width"), job.get("height")
@@ -113,9 +125,9 @@ class LocalClipService:
             or height <= 0
         ):
             return False
-        target = self.root / "originals" / f"{job['id']}.mp4"
+        target = root / "originals" / f"{job['id']}.mp4"
         try:
-            with managed_directories(self.root):
+            with managed_directories(root):
                 opened = ManagedRead(target)
                 try:
                     actual_size = os.fstat(opened.file.fileno()).st_size
@@ -128,16 +140,110 @@ class LocalClipService:
         except (DownloadError, OSError, UnsafePathError, TypeError, ValueError):
             return False
 
-    def _recover_temporary_files(self):
+    def _recover_validation(self, job: dict) -> None:
         try:
-            with managed_directories(self.root):
-                for entry in (self.root / "temp").iterdir():
-                    if re.fullmatch(r"[0-9a-f]{32}\.part", entry.name) and self.jobs.get(
-                        entry.stem
-                    ):
-                        remove_temporary(entry)
-        except OSError:
-            raise RenderError("storage_recovery_failed") from None
+            if not self._recover_validating_output(job):
+                self.jobs.fail(job["id"], "interrupted_render")
+                # Never delete an already published MP4 during startup recovery.
+        except LocalStorageError as error:
+            self.last_storage_error = str(error)
+            # The HD may return: keep the validation record for later adoption.
+
+    def _recover_temporary_files(self):
+        jobs = self.jobs.list(5000)
+        roots = {Path(job["storage_root"]) for job in jobs}
+        for root in roots:
+            try:
+                if not root.exists():
+                    continue
+                expected = {
+                    j["volume_serial"]
+                    for j in jobs
+                    if Path(j["storage_root"]) == root and j.get("volume_serial")
+                }
+                if expected and expected != {volume_serial(root)}:
+                    continue
+                with managed_directories(root):
+                    for entry in (root / "temp").iterdir():
+                        if re.fullmatch(r"[0-9a-f]{32}\.part", entry.name):
+                            job = self.jobs.get(entry.stem)
+                            if (
+                                job
+                                and Path(job["storage_root"]) == root
+                                and job["state"] != "VALIDATING"
+                            ):
+                                remove_temporary(entry)
+            except (OSError, UnsafePathError, LocalStorageError):
+                self.last_storage_error = "local_storage_unavailable"
+
+    def _destination(self, config: dict) -> tuple[Path, dict]:
+        root = local_directory(config["directory"] or str(self.root))
+        buffers = [self.data_dir.absolute() / "capture_buffer"]
+        if self.capture and hasattr(self.capture, "store"):
+            cfg = self.capture.store.config()
+            if cfg.get("directory"):
+                buffers.append(Path(cfg["directory"]))
+            if hasattr(self.capture.store, "roots"):
+                buffers += [Path(row["directory"]) for row in self.capture.store.roots()]
+        separate_from_buffer(root.resolve(), [p.resolve() for p in buffers])
+        return root, config
+
+    def storage_status(self) -> dict:
+        config = self.storage.config()
+        root = Path(config["directory"] or str(self.root))
+        result = {
+            "directory": str(root),
+            "mp4_directory": str(root / "originals"),
+            "storage_limit": config["storage_limit"],
+            "min_free_bytes": config["min_free_bytes"],
+            "using_default": not bool(config["directory"]),
+            "verified_at": config["verified_at"],
+            "active_jobs": len(self.jobs.active()),
+            "free_bytes": None,
+            "used_bytes": None,
+            "error": None,
+            "last_error": self.last_storage_error,
+        }
+        try:
+            root, _ = self._destination(config)
+            info = inspect_destination(
+                root,
+                expected_serial=config["volume_serial"],
+                limit=config["storage_limit"],
+                minimum_free=config["min_free_bytes"],
+            )
+            result.update(free_bytes=info["free_bytes"], used_bytes=info["used_bytes"])
+        except LocalStorageError as error:
+            result["error"] = str(error)
+            result.update(free_bytes=error.free_bytes, used_bytes=error.used_bytes)
+        return result
+
+    async def configure_storage(
+        self, *, directory: str, storage_limit: int, min_free_bytes: int
+    ) -> dict:
+        async with self.destination_lock:
+            if await asyncio.to_thread(self.jobs.active):
+                raise LocalStorageError("local_storage_busy")
+            config = {
+                "directory": directory,
+                "storage_limit": storage_limit,
+                "min_free_bytes": min_free_bytes,
+                "volume_serial": None,
+            }
+            root, _ = await asyncio.to_thread(self._destination, config)
+            info = await asyncio.to_thread(
+                inspect_destination,
+                root,
+                expected_serial=None,
+                limit=storage_limit,
+                minimum_free=min_free_bytes,
+                write_probe=True,
+            )
+            await asyncio.to_thread(
+                self.storage.save, str(root), storage_limit, min_free_bytes, info["volume_serial"]
+            )
+            self.last_storage_error = None
+            return await asyncio.to_thread(self.storage_status)
 
     async def close(self):
         if self.lease_worker:
@@ -149,7 +255,8 @@ class LocalClipService:
             await asyncio.gather(self.worker, return_exceptions=True)
             self.worker = None
         for job in await asyncio.to_thread(self.jobs.active):
-            await asyncio.to_thread(self.jobs.fail, job["id"], "interrupted_render")
+            if job["state"] != "VALIDATING":
+                await asyncio.to_thread(self.jobs.fail, job["id"], "interrupted_render")
             if job["reservation_token"]:
                 await asyncio.to_thread(
                     self.capture.store.release_reservation, job["reservation_token"]
@@ -258,6 +365,32 @@ class LocalClipService:
         }
 
     async def _enqueue(self, request_key: str, mode: str, window: dict, *, partial: bool) -> dict:
+        async with self.destination_lock:
+            try:
+                config = await asyncio.to_thread(self.storage.config)
+                root, _ = await asyncio.to_thread(self._destination, config)
+                info = await asyncio.to_thread(
+                    inspect_destination,
+                    root,
+                    expected_serial=config["volume_serial"],
+                    limit=config["storage_limit"],
+                    minimum_free=config["min_free_bytes"],
+                    write_probe=True,
+                )
+                return await self._enqueue_destination(
+                    request_key,
+                    mode,
+                    window,
+                    partial=partial,
+                    destination={**config, "verified_serial": info["volume_serial"]},
+                )
+            except LocalStorageError as error:
+                self.last_storage_error = str(error)
+                raise RenderError(str(error)) from None
+
+    async def _enqueue_destination(
+        self, request_key: str, mode: str, window: dict, *, partial: bool, destination: dict
+    ) -> dict:
         try:
             reservation = await asyncio.to_thread(
                 self.capture.store.reserve_window,
@@ -285,6 +418,7 @@ class LocalClipService:
                 },
                 reservation_token=reservation["token"],
                 state=initial_state,
+                destination=destination,
             )
             if record["reservation_token"] != reservation["token"]:
                 await asyncio.to_thread(
@@ -331,6 +465,11 @@ class LocalClipService:
 
     async def _run(self):
         while True:
+            if time.monotonic() >= self.recovery_at:
+                for pending in await asyncio.to_thread(self.jobs.active):
+                    if pending["state"] == "VALIDATING":
+                        await asyncio.to_thread(self._recover_validation, pending)
+                self.recovery_at = time.monotonic() + 10
             job = await asyncio.to_thread(self.jobs.next)
             if not job:
                 self.wake.clear()
@@ -346,6 +485,8 @@ class LocalClipService:
             except asyncio.CancelledError:
                 raise
             except RenderError as exc:
+                if exc.category.startswith("local_storage_"):
+                    self.last_storage_error = exc.category
                 state = await asyncio.to_thread(self.jobs.get, job["id"])
                 if state and state["cancel_requested"]:
                     await asyncio.to_thread(
@@ -428,10 +569,16 @@ class LocalClipService:
             raise RenderError("cancelled")
 
     def _remove_unregistered_output(self, job: dict):
-        target = self.root / "originals" / f"{job['id']}.mp4"
+        root = Path(job["storage_root"])
+        try:
+            if job.get("volume_serial") and volume_serial(root) != job["volume_serial"]:
+                return
+        except LocalStorageError:
+            return
+        target = root / "originals" / f"{job['id']}.mp4"
         if target.exists() and not target.is_symlink():
             try:
-                with managed_directories(self.root):
+                with managed_directories(root):
                     opened = ManagedOutput(target)
                     try:
                         opened.remove()
@@ -455,7 +602,7 @@ class LocalClipService:
         except Exception:
             raise RenderError("tools_missing") from None
         capture_root = Path(rows[0]["root_directory"])
-        root = self.root
+        root = Path(job["storage_root"])
         if any(Path(row["root_directory"]) != capture_root for row in rows):
             raise RenderError("storage_root_mismatch")
         if not capture_root.is_absolute() or not root.is_absolute():
@@ -464,6 +611,13 @@ class LocalClipService:
         temp = root / "temp" / f"{identifier}.part"
         target = root / "originals" / f"{identifier}.mp4"
         try:
+            info = await asyncio.to_thread(
+                inspect_destination,
+                root,
+                expected_serial=job.get("volume_serial"),
+                limit=job["storage_limit"],
+                minimum_free=job["min_free_bytes"],
+            )
             checked_directory(capture_root)
             checked_directory(root)
             with (
@@ -471,9 +625,12 @@ class LocalClipService:
                 managed_capture_epoch(capture_root, job["epoch"], create=False),
             ):
                 usage = managed_usage(root)
-                configured_limit = (await asyncio.to_thread(self.clips.config))["storage_limit"]
-                output_limit = min(self.MAX_OUTPUT_BYTES, configured_limit - usage)
-                if output_limit < 64 * 1024**2 or shutil.disk_usage(root).free < 64 * 1024**2:
+                output_limit = min(
+                    self.MAX_OUTPUT_BYTES,
+                    job["storage_limit"] - usage,
+                    info["free_bytes"] - job["min_free_bytes"],
+                )
+                if output_limit < MIN_OUTPUT:
                     raise RenderError("insufficient_storage")
                 if target.exists() or target.is_symlink() or temp.exists() or temp.is_symlink():
                     raise RenderError("output_exists")
@@ -625,6 +782,8 @@ class LocalClipService:
                 finally:
                     for handle in opened:
                         handle.close()
+        except LocalStorageError as error:
+            raise RenderError(str(error)) from None
         except RenderError:
             if temp.exists() and not temp.is_symlink():
                 try:

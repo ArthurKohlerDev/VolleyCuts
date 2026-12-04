@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.highlights import make_source
+from tests.fixtures.local_drive import mapped_local_drive
 from tests.integration.test_capture_rendering import OfflineMonitor, _sample_render_processes
 from types import SimpleNamespace
 import time
@@ -34,7 +35,18 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_highlights_export_reviewable_mp4_during_capture_and_measure_resources(tmp_path):
+@pytest.fixture(params=["default", "mapped-drive"], ids=["default-storage", "another-drive-letter"])
+def clip_destination(request, tmp_path):
+    if request.param == "default":
+        yield None
+    else:
+        with mapped_local_drive(tmp_path / "isolated-drive-backing") as root:
+            yield root / "VolleyCuts" / "Clipes"
+
+
+def test_highlights_export_reviewable_mp4_during_capture_and_measure_resources(
+    tmp_path, clip_destination
+):
     async def exercise():
         database = initialize_database(tmp_path)
         tools_dir = Path(os.environ["VOLLEYCUTS_TEST_FFMPEG_DIR"]).resolve()
@@ -60,6 +72,10 @@ def test_highlights_export_reviewable_mp4_during_capture_and_measure_resources(t
         )
         clips = ClipRepository(database)
         local = LocalClipService(capture, clips, tmp_path)
+        if clip_destination is not None:
+            await local.configure_storage(
+                directory=str(clip_destination), storage_limit=1024**3, min_free_bytes=0
+            )
         vision_repo = VisionRepository(database)
         vision = VisionService(capture, vision_repo)
         automation_repo = AutomationRepository(database)
@@ -168,6 +184,10 @@ def test_highlights_export_reviewable_mp4_during_capture_and_measure_resources(t
             assert job["end_pts"] >= candidate["last_pts"]
             assert job["end_pts"] - job["start_pts"] == pytest.approx(30, abs=1e-6)
             assert clip["origin"] == "LOCAL_CAPTURE"
+            if clip_destination is not None:
+                assert Path(clip["storage_root"]) == clip_destination
+                assert clip_destination.drive != tmp_path.drive
+                assert not (local.root / "originals" / (clip["id"] + ".mp4")).exists()
             assert clip["approval"] == "PENDING_REVIEW"
             assert clip["actual_duration"] == pytest.approx(30, abs=0.25)
             media = Path(clip["storage_root"]) / clip["relative_path"]
@@ -226,6 +246,45 @@ def test_highlights_export_reviewable_mp4_during_capture_and_measure_resources(t
             assert status["threshold"] == 60
             assert capture.state == "CAPTURING"
             assert capture.status()["segments"] > started_segments
+            if clip_destination is not None:
+                import hashlib
+                import httpx
+                from fastapi import FastAPI
+                from volleycuts.web.clips import router_for_clips
+
+                previous_hash = hashlib.sha256(media.read_bytes()).hexdigest()
+                second_root = tmp_path / "next-transmission-clips"
+                await local.configure_storage(
+                    directory=str(second_root), storage_limit=1024**3, min_free_bytes=0
+                )
+                second = await local.request_last("second-destination", 5)
+                async with asyncio.timeout(15):
+                    while (await local.get(second["id"]))["state"] != "READY":
+                        await asyncio.sleep(0.1)
+                second_clip = clips.get(second["id"])
+                assert Path(second_clip["storage_root"]) == second_root
+                assert Path(clips.get(clip["id"])["storage_root"]) == clip_destination
+                assert hashlib.sha256(media.read_bytes()).hexdigest() == previous_hash
+                app = FastAPI()
+                app.include_router(router_for_clips(SimpleNamespace(repo=clips)))
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+                ) as client:
+                    for item in (clip, second_clip):
+                        response = await client.get("/api/v1/clips/" + item["id"] + "/media")
+                        assert (
+                            response.status_code == 200
+                            and len(response.content) == item["file_size"]
+                        )
+                    assert (await client.post("/api/v1/clips/" + clip["id"] + "/approve")).json()[
+                        "clip"
+                    ]["approval"] == "APPROVED"
+                    assert len((await client.get("/api/v1/clips")).json()["clips"]) == 2
+                assert capture.state == "CAPTURING"
+                print(
+                    "STORAGE_NATIVE=two MP4s, old/new roots, library download/review preserved; first on mapped test drive",
+                    flush=True,
+                )
             comparison = []
             for c in candidates:
                 for raw in c["events"]:
@@ -249,6 +308,7 @@ def test_highlights_export_reviewable_mp4_during_capture_and_measure_resources(t
                 "comparison": comparison,
                 "mp4_duration": clip["actual_duration"],
                 "capture_running": capture.state == "CAPTURING",
+                "destination_drive": Path(clip["storage_root"]).drive,
             }
             print("HIGHLIGHTS_NATIVE=" + json.dumps(evidence), flush=True)
             print(

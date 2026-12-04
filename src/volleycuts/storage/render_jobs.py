@@ -28,12 +28,20 @@ class RenderJobRepository:
         return db
 
     def enqueue(
-        self, *, request_key: str, mode: str, window: dict, reservation_token: str, state: str
+        self,
+        *,
+        request_key: str,
+        mode: str,
+        window: dict,
+        reservation_token: str,
+        state: str,
+        destination: dict | None = None,
     ) -> dict:
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
-                "SELECT * FROM local_render_jobs WHERE request_key=?", (request_key,)
+                "SELECT j.*,c.storage_root,c.storage_limit FROM local_render_jobs j JOIN clips c ON c.id=j.id WHERE j.request_key=?",
+                (request_key,),
             ).fetchone()
             if existing:
                 expected = (
@@ -68,6 +76,17 @@ class RenderJobRepository:
             ).fetchone()[0]
             if count >= 5:
                 raise RenderJobError("queue_full")
+            config = dict(
+                db.execute("SELECT * FROM local_clip_storage_config WHERE id=1").fetchone()
+            )
+            if destination is not None and any(
+                config[key] != destination[key]
+                for key in ("directory", "storage_limit", "min_free_bytes", "volume_serial")
+            ):
+                raise RenderJobError("local_storage_changed")
+            root = config["directory"] or str(self.storage_root)
+            limit = config["storage_limit"]
+            serial = destination.get("verified_serial") if destination else config["volume_serial"]
             identifier = uuid.uuid4().hex
             now = utc_now()
             duration = window["end_pts"] - window["start_pts"]
@@ -87,8 +106,8 @@ class RenderJobRepository:
                     "LOCAL_CAPTURE",
                     now,
                     state,
-                    str(self.storage_root),
-                    self.storage_limit,
+                    root,
+                    limit,
                     1,
                     "PENDING_REVIEW",
                     window["epoch"],
@@ -100,8 +119,8 @@ class RenderJobRepository:
             db.execute(
                 """INSERT INTO local_render_jobs(id,request_key,mode,state,created_at,updated_at,
                 broadcaster_id,stream_id,epoch,timeline_group,start_pts,end_pts,event_pts,
-                reservation_token,segment_count)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                reservation_token,segment_count,volume_serial,min_free_bytes)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     identifier,
                     request_key,
@@ -118,6 +137,8 @@ class RenderJobRepository:
                     window["event_pts"],
                     reservation_token,
                     len(window["segments"]),
+                    serial,
+                    config["min_free_bytes"],
                 ),
             )
             db.execute("UPDATE clips SET state=? WHERE id=?", (state, identifier))
@@ -164,13 +185,17 @@ class RenderJobRepository:
 
     def get(self, identifier: str) -> dict | None:
         with closing(self._connect()) as db:
-            row = db.execute("SELECT * FROM local_render_jobs WHERE id=?", (identifier,)).fetchone()
+            row = db.execute(
+                "SELECT j.*,c.storage_root,c.storage_limit FROM local_render_jobs j JOIN clips c ON c.id=j.id WHERE j.id=?",
+                (identifier,),
+            ).fetchone()
             return dict(row) if row else None
 
     def by_request_key(self, request_key: str) -> dict | None:
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT * FROM local_render_jobs WHERE request_key=?", (request_key,)
+                "SELECT j.*,c.storage_root,c.storage_limit FROM local_render_jobs j JOIN clips c ON c.id=j.id WHERE j.request_key=?",
+                (request_key,),
             ).fetchone()
             return dict(row) if row else None
 
@@ -179,15 +204,16 @@ class RenderJobRepository:
             return [
                 dict(row)
                 for row in db.execute(
-                    "SELECT * FROM local_render_jobs ORDER BY created_at DESC LIMIT ?", (limit,)
+                    "SELECT j.*,c.storage_root,c.storage_limit FROM local_render_jobs j JOIN clips c ON c.id=j.id ORDER BY j.created_at DESC LIMIT ?",
+                    (limit,),
                 )
             ]
 
     def next(self) -> dict | None:
         with closing(self._connect()) as db:
             row = db.execute(
-                """SELECT * FROM local_render_jobs WHERE state IN ('REQUESTED','WAITING_MEDIA',
-                'RESERVED') ORDER BY created_at LIMIT 1"""
+                """SELECT j.*,c.storage_root,c.storage_limit FROM local_render_jobs j JOIN clips c ON c.id=j.id WHERE j.state IN ('REQUESTED','WAITING_MEDIA',
+                'RESERVED') ORDER BY j.created_at LIMIT 1"""
             ).fetchone()
             return dict(row) if row else None
 
@@ -197,7 +223,8 @@ class RenderJobRepository:
             return [
                 dict(row)
                 for row in db.execute(
-                    f"SELECT * FROM local_render_jobs WHERE state IN ({marks})", ACTIVE_STATES
+                    f"SELECT j.*,c.storage_root,c.storage_limit FROM local_render_jobs j JOIN clips c ON c.id=j.id WHERE j.state IN ({marks})",
+                    ACTIVE_STATES,
                 )
             ]
 

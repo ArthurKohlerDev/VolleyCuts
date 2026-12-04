@@ -64,6 +64,7 @@ def router_for(session: AuthSession, port: int, on_disconnect=None) -> APIRouter
             "automation.js",
             "bot.css",
             "bot.js",
+            "storage.js",
             "clips.js",
         }
         if asset not in assets:

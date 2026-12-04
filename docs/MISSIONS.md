@@ -1,5 +1,13 @@
 # Missões e critérios de aceite
 
+## Missão 09.6 — armazenamento dos clipes locais
+
+**Em revisão, sem homologação nem integração.** Escolha de pasta pelo painel/Windows,
+preferência independente da Twitch, destino por job, limites e Biblioteca com raízes
+históricas. Não grava a live inteira nem move MP4s anteriores. Testes, uso e limitação
+de HD físico: [MISSION_09_6.md](MISSION_09_6.md).
+
+
 ## Missão 09.5 — seleção experimental de destaques
 
 **Em revisão, sem homologação nem integração.** Confiança separada de relevância,

@@ -14,6 +14,15 @@
 
 # Changelog
 
+## Não lançado — Missão 09.6 (experimental)
+
+- Pasta de clipes locais no painel, seletor Windows, espaço/limites e preferência SQLite
+  independente da Twitch. Novos jobs preservam destino e orçamento de envio.
+- Renderer/recuperação usam raízes dos próprios jobs; histórico da Biblioteca preservado,
+  validação de unidade/permissões/capacidade e ausência de fallback silencioso.
+- Migração aditiva 13, bloqueio de alteração com fila ativa e adoção de VALIDATING após
+  retorno do HD, sem apagar MP4s publicados ou gravar a live inteira.
+
 ## Não lançado — Missão 09.5 (experimental)
 
 - Destaque explicado separadamente de confiança OCR, atividade em frames existentes,
