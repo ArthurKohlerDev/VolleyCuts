@@ -14,6 +14,15 @@
 
 # Changelog
 
+## Não lançado — Missão 09.5 (experimental)
+
+- Destaque explicado separadamente de confiança OCR, atividade em frames existentes,
+  áudio opcional limitado e contexto, mantendo cortes durante a live e cotas da 09.4.
+- Janela adaptada à atividade/duração/mídia e reset excluído de grupos de destaque.
+- Preferências visuais/áudio no painel e confiança/motivos na Biblioteca; revisão
+  persistida para avaliação futura, sem treinamento ou alegação de precisão real.
+- Migração aditiva 12 e protocolo/utilitário de avaliação anotada.
+
 ## Não lançado — Missão 09.4 (experimental)
 
 - Coordenador opt-in e painel INICIAR/PARAR BOT sobre os serviços existentes, com

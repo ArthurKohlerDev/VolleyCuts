@@ -362,4 +362,32 @@ def initialize_database(data_dir: Path) -> Path:
                         "CREATE INDEX IF NOT EXISTS idx_bot_run_scope ON score_automation_matches(bot_run_id)"
                     )
                     connection.execute("PRAGMA user_version=11")
+            version = 11
+        if version == 11:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute("PRAGMA user_version").fetchone()[0] == 11:
+                    columns = {
+                        r[1]
+                        for r in connection.execute(
+                            "PRAGMA table_info(score_automation_candidates)"
+                        )
+                    }
+                    for name, definition in (
+                        ("confidence_json", "TEXT"),
+                        ("assessment_version", "TEXT"),
+                    ):
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE score_automation_candidates ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS highlight_reviews (
+                        id INTEGER PRIMARY KEY, clip_id TEXT NOT NULL, assessment_version TEXT,
+                        highlight_score INTEGER, confidence_json TEXT, reasons_json TEXT,
+                        decision TEXT NOT NULL, reviewed_at TEXT NOT NULL
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_highlight_review ON highlight_reviews(clip_id,reviewed_at)"
+                    )
+                    connection.execute("PRAGMA user_version=12")
     return path

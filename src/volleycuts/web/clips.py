@@ -3,6 +3,7 @@
 import math
 import os
 import re
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -49,6 +50,10 @@ def router_for_clips(manager):
             )
             for row in result:
                 row["automation"] = metadata.get(row["id"])
+                if row["automation"]:
+                    value = row["automation"]
+                    value["signal_confidence"] = json.loads(value.pop("confidence_json") or "null")
+                    value["reasons"] = json.loads(value.pop("reasons_json"))
         return result
 
     @router.get("/api/v1/clips/config")

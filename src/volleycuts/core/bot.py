@@ -372,6 +372,7 @@ class BotCoordinator:
             "requested": self.requested,
             "blocked": self.blocked,
             "live_state": self.monitor.status()["live_state"],
+            "analysis": self.vision.status().get("highlights", {}),
             "run_id": run["id"] if run else None,
             "totals": self.repo.totals(run["id"] if run else None),
             "last_failure": last_failure,

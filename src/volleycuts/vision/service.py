@@ -10,6 +10,7 @@ from volleycuts.vision.detectors import VisualDetector
 from volleycuts.vision.frames import FrameExtractor
 from volleycuts.vision.models import Profile, VisionConfig, VisionError
 from volleycuts.vision.processes import OCRProcess
+from volleycuts.vision.activity import ActivityAnalyzer
 
 
 class VisionService:
@@ -25,6 +26,7 @@ class VisionService:
         self.config = VisionConfig()
         self.profile = None
         self.detector = None
+        self.activity = None
         self.latest_frame = None
         self.preview_frame = None
         self.preview_token = None
@@ -68,6 +70,12 @@ class VisionService:
             raise
         self.config, self.profile = config, profile
         self.detector = VisualDetector(profile)
+        self.activity = ActivityAnalyzer(config.highlights, profile)
+        self.extractor.audio_enabled = config.highlights.audio_enabled
+        self.extractor.audio_disabled = False
+        self.extractor.audio_failures = self.extractor.audio_slow = 0
+        self.extractor.audio_seconds = 0.0
+        self.extractor.audio_error = None
         self.halt = asyncio.Event()
         self.segment_queue = asyncio.Queue(maxsize=2)
         self.frame_queue = asyncio.Queue(maxsize=config.frame_queue_size)
@@ -128,6 +136,19 @@ class VisionService:
             self.state, self.error = "DISABLED", None
             if config.enabled:
                 await self._start(config)
+
+    async def update_highlights(self, config):
+        """Change optional analysis without stopping capture, OCR or clip workers."""
+        async with self.control:
+            current = await asyncio.to_thread(self.repo.config)
+            self.config = current.model_copy(update={"highlights": config})
+            await asyncio.to_thread(self.repo.save_config, self.config)
+            if self.profile:
+                self.activity = ActivityAnalyzer(config, self.profile)
+            self.extractor.audio_enabled = config.audio_enabled
+            self.extractor.audio_disabled = False
+            self.extractor.audio_failures = self.extractor.audio_slow = 0
+            self.extractor.audio_error = None
 
     async def _produce(self):
         # Revisit the checkpoint segment; skip only committed frames in _decode.
@@ -201,8 +222,24 @@ class VisionService:
             if frame.key <= watermark:
                 continue
             try:
+                if self.activity:
+                    await asyncio.to_thread(self.activity.observe, frame)
                 observations = await self.processor.analyze(frame, self.profile)
                 events = self.detector.observe(frame, observations)
+                if self.activity:
+                    events = [
+                        event.model_copy(
+                            update={
+                                "evidence": {
+                                    **event.evidence,
+                                    "highlights": self.activity.evidence(event),
+                                }
+                            }
+                        )
+                        if event.type == "SCORE_CHANGED"
+                        else event
+                        for event in events
+                    ]
                 self.events_detected += await asyncio.to_thread(
                     self.repo.record_frame, self.profile.id, frame, events
                 )
@@ -235,6 +272,12 @@ class VisionService:
             "capture_state": getattr(self.capture, "state", "UNKNOWN"),
             "frame_age_seconds": time.monotonic() - frame.queued_at if frame else None,
             "state": self.state,
+            "highlights": {
+                **(self.activity.status() if self.activity else {"error": None, "frames": 0}),
+                "audio_error": self.extractor.audio_error,
+                "audio_disabled": self.extractor.audio_disabled,
+                "audio_seconds": self.extractor.audio_seconds,
+            },
             "error": self.error,
             "profile_id": self.config.profile_id,
             "calibration": self.profile.calibration if self.profile else "UNCALIBRATED",

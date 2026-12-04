@@ -1,5 +1,15 @@
 # Detecção de destaques
 
+## 09.5 — medidas de atividade e relevância experimental
+
+O bot passa a usar highlights-1 para novos candidatos de intervalos LIVE_WINDOW,
+separando confiança OCR da nota de destaque. Movimento, duração/continuidade, áudio
+relativo opcional e contexto são evidências explicáveis, sem ataques/bloqueios/defesas
+ou rallies verdadeiros identificados. Os pesos propostos antigos abaixo não representam
+detectores implementados. Regras, custos, comparação controlada e protocolo de anotação
+estão em [MISSION_09_5.md](MISSION_09_5.md); métricas esportivas reais continuam pendentes.
+
+
 ## Estratégia incremental
 1. Detectar mudança de placar, início/fim de rally e marcas visuais verificáveis em Just Volleyball, com ROI configurável e OCR/visão computacional.
 2. Analisar energia de áudio, variações relativas ao baseline e reações, sem exigir fala ou microfone isolado.

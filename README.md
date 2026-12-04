@@ -2,7 +2,14 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status desta branch: Missão 09.4 experimental em revisão, sobre a 09.3. Homologação humana e integração pendentes; não há merge das missões anteriores.**
+**Status desta branch: Missão 09.5 experimental em revisão, sobre a 09.4. Homologação humana e integração pendentes; não há merge das missões anteriores.**
+
+## Seleção experimental durante a live
+
+O bot diferencia confiança OCR e relevância experimental. Atividade visual prolongada,
+áudio opcional e contexto ajudam a priorizar candidatos disponíveis; não reconhecem
+jogadas esportivas homologadas. A Biblioteca mostra confiança, motivos e revisão. O fluxo
+continua automático e gera MP4s durante a live. [Uso, pesos e evidências 09.5](docs/MISSION_09_5.md).
 
 ## Abrir e usar o bot no Windows
 

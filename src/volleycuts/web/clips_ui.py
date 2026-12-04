@@ -61,7 +61,7 @@ CLIPS_UI = """<div class="clip-library" id="clip-library">
   <div id="clip-items" class="clip-items clip-grid" aria-live="polite"></div>
   <section class="clip-detail" id="clip-detail" aria-labelledby="clip-detail-title" hidden>
     <header class="clip-detail-heading">
-      <div><p id="clip-detail-source" class="clip-eyebrow"></p><h3 id="clip-detail-title"></h3><p id="clip-detail-meta" class="clip-detail-meta"></p></div>
+      <div><p id="clip-detail-source" class="clip-eyebrow"></p><h3 id="clip-detail-title"></h3><p id="clip-detail-meta" class="clip-detail-meta"></p><p id="clip-detail-evidence" class="clip-detail-meta"></p></div>
       <button type="button" id="clip-detail-close" class="clip-secondary">Fechar detalhes</button>
     </header>
     <p id="clip-detail-state" class="clip-detail-state"></p>

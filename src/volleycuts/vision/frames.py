@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import time
 
 from volleycuts.capture.processes import ProcessTree
 from volleycuts.capture.runner import Toolchain
@@ -20,6 +21,11 @@ class FrameExtractor:
         self.capture = capture
         self.lock = asyncio.Lock()
         self.tree = None
+        self.audio_enabled = False
+        self.audio_disabled = False
+        self.audio_failures = self.audio_slow = 0
+        self.audio_seconds = 0.0
+        self.audio_error = None
 
     async def extract(self, row, fps):
         async with self.lock:
@@ -128,6 +134,61 @@ class FrameExtractor:
                         )
                         if len(raw) != frame_size * len(selected):
                             raise VisionError("frame_output_invalid")
+                        audio = ()
+                        if self.audio_enabled and not self.audio_disabled:
+                            began = time.perf_counter()
+                            try:
+                                from volleycuts.vision.activity import pcm_energy
+
+                                payload = await command(
+                                    tree,
+                                    [
+                                        str(tools.ffmpeg),
+                                        "-v",
+                                        "error",
+                                        "-nostdin",
+                                        "-threads",
+                                        "1",
+                                        "-protocol_whitelist",
+                                        "file,pipe",
+                                        "-i",
+                                        source,
+                                        "-map",
+                                        "0:a:0",
+                                        "-vn",
+                                        "-sn",
+                                        "-dn",
+                                        "-t",
+                                        "6",
+                                        "-ac",
+                                        "1",
+                                        "-ar",
+                                        "8000",
+                                        "-f",
+                                        "f32le",
+                                        "pipe:1",
+                                    ],
+                                    maximum=192000,
+                                    timeout=2,
+                                )
+                                audio = await asyncio.to_thread(
+                                    pcm_energy, payload, row["audio_start"]
+                                )
+                                self.audio_error = None
+                                self.audio_failures = 0
+                            except asyncio.CancelledError:
+                                raise
+                            except Exception:
+                                self.audio_failures += 1
+                                self.audio_error = "audio_unavailable"
+                                if self.audio_failures >= 3:
+                                    self.audio_disabled = True
+                            elapsed = time.perf_counter() - began
+                            self.audio_seconds += elapsed
+                            self.audio_slow = self.audio_slow + 1 if elapsed > 0.5 else 0
+                            if self.audio_slow >= 3:
+                                self.audio_disabled = True
+                                self.audio_error = "audio_overloaded"
                         return [
                             Frame(
                                 row["broadcaster_id"],
@@ -141,6 +202,8 @@ class FrameExtractor:
                                 width,
                                 height,
                                 raw[i * frame_size : (i + 1) * frame_size],
+                                audio=audio,
+                                audio_error=self.audio_error,
                             )
                             for i, (index, pts) in enumerate(selected)
                         ]

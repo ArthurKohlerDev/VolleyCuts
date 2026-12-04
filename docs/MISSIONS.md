@@ -1,5 +1,13 @@
 # Missões e critérios de aceite
 
+## Missão 09.5 — seleção experimental de destaques
+
+**Em revisão, sem homologação nem integração.** Confiança separada de relevância,
+atividade visual leve, áudio opcional, contexto de placar, janelas durante a live e
+revisão humana persistida. Comparação sintética não comprova qualidade esportiva.
+Uso, métricas e protocolo: [MISSION_09_5.md](MISSION_09_5.md).
+
+
 ## Missão 09.4 — bot autônomo
 
 **Experimental, em revisão.** Um controle de ciclo de vida para monitoramento, captura,

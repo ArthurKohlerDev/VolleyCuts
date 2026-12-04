@@ -320,7 +320,8 @@ class AutomationRepository:
             return {
                 row["job_id"]: dict(row)
                 for row in db.execute(
-                    f"""SELECT c.job_id,c.match_id,m.label AS match_label,c.score,c.classification
+                    f"""SELECT c.job_id,c.match_id,m.label AS match_label,c.score,c.classification,
+                    c.confidence_json,c.reasons_json,c.assessment_version
                 FROM score_automation_candidates c LEFT JOIN score_automation_matches m ON m.id=c.match_id
                 WHERE c.job_id IN ({placeholders})""",
                     identifiers,
@@ -378,6 +379,20 @@ class AutomationRepository:
                 "SELECT * FROM score_automation_matches WHERE state='OPEN'"
             ).fetchone()
             if not match:
+                event = None
+            elif (
+                event is not None
+                and match["scope_kind"] == "LIVE_WINDOW"
+                and (
+                    event.confidence < 0.7
+                    or sorted(
+                        b - a for a, b in zip(event.evidence["previous"], event.evidence["current"])
+                    )
+                    != [0, 1]
+                )
+            ):
+                # Resets remain in vision history; they must not contaminate a
+                # nearby observed activity candidate or manufacture another match.
                 event = None
             elif event is not None:
                 if match["stream_id"] is None:
@@ -500,9 +515,38 @@ class AutomationRepository:
             self.finish(candidate_id, "FAILED", error="candidate_group_invalid")
             return None
         candidate = candidates[0]
-        state = "PENDING_QUEUE" if candidate.score >= threshold else "REJECTED"
+        score, reasons = candidate.score, candidate.reasons
+        version, confidence = "ocr-reliability-legacy", None
+        before = after = None
+        with closing(self._connect()) as db:
+            scope = db.execute(
+                "SELECT m.scope_kind,m.duration FROM score_automation_candidates c JOIN score_automation_matches m ON m.id=c.match_id WHERE c.candidate_id=?",
+                (candidate_id,),
+            ).fetchone()
+        if scope and scope["scope_kind"] == "LIVE_WINDOW":
+            from volleycuts.scoring.highlights import assess, position, VERSION
+
+            evaluated = [(assess(event), event) for event in events]
+            best, selected_event = max(evaluated, key=lambda item: (item[0].score, -item[1].pts))
+            score, reasons, confidence, version = best.score, best.reasons, best.confidence, VERSION
+            if any(item[0].score == 0 for item in evaluated):
+                score = 0
+                reasons += ("Grupo contém mudança sem evidência confiável; não selecionado.",)
+            activity_start = min(
+                (
+                    item[0].activity_start
+                    for item in evaluated
+                    if item[0].activity_start is not None
+                ),
+                default=None,
+            )
+            before, after, truncated = position(signals[-1].pts, activity_start, scope["duration"])
+            if truncated:
+                reasons += (
+                    "Início da atividade excede a duração configurada; trecho inicial limitado.",
+                )
+        state = "PENDING_QUEUE" if score >= threshold else "REJECTED"
         error_category = None
-        reasons = candidate.reasons
         with closing(self._connect()) as db, db:
             if state == "PENDING_QUEUE":
                 active = db.execute(
@@ -513,16 +557,21 @@ class AutomationRepository:
                     error_category = "queue_full"
             db.execute(
                 """UPDATE score_automation_candidates SET score=?,classification=?,reasons_json=?,
-                state=?,error_category=?,event_pts=?,updated_at=?
+                state=?,error_category=?,event_pts=?,updated_at=?,confidence_json=?,assessment_version=?,
+                before_seconds=COALESCE(?,before_seconds),after_seconds=COALESCE(?,after_seconds)
                 WHERE candidate_id=? AND state='GROUPING'""",
                 (
-                    candidate.score,
-                    classification(candidate.score),
+                    score,
+                    classification(score),
                     json.dumps(reasons),
                     state,
                     error_category,
                     signals[-1].pts,
                     self._now(),
+                    json.dumps(confidence) if confidence else None,
+                    version,
+                    before,
+                    after,
                     candidate_id,
                 ),
             )
@@ -589,6 +638,24 @@ class AutomationRepository:
             ).fetchone()
         return dict(row) if row else None
 
+    def fit_available_window(self, candidate_id: str, available_start: float) -> None:
+        with closing(self._connect()) as db, db:
+            row = db.execute(
+                "SELECT * FROM score_automation_candidates WHERE candidate_id=?", (candidate_id,)
+            ).fetchone()
+            if not row or row["slot_reserved"] or row["assessment_version"] != "highlights-1":
+                return
+            available_before = row["event_pts"] - available_start
+            if 0 < available_before < row["before_seconds"]:
+                after = row["after_seconds"] + row["before_seconds"] - available_before
+                reasons = json.loads(row["reasons_json"]) + [
+                    "Janela ajustada à mídia disponível no buffer; duração preservada."
+                ]
+                db.execute(
+                    "UPDATE score_automation_candidates SET before_seconds=?,after_seconds=?,reasons_json=? WHERE candidate_id=? AND slot_reserved=0",
+                    (available_before, after, json.dumps(reasons), candidate_id),
+                )
+
     def list(self, limit: int = 100) -> list[dict]:
         with closing(self._connect()) as db:
             rows = [
@@ -600,6 +667,7 @@ class AutomationRepository:
             ]
             for row in rows:
                 row["reasons"] = json.loads(row.pop("reasons_json"))
+                row["signal_confidence"] = json.loads(row.pop("confidence_json") or "null")
                 row["events"] = [
                     json.loads(value[0])
                     for value in db.execute(

@@ -73,6 +73,6 @@ def test_migration_eight_preserves_previous_tables_and_values(tmp_path):
         db.execute("UPDATE clip_config SET duration=45 WHERE id=1")
     initialize_database(tmp_path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 12
         assert db.execute("SELECT buffer_seconds FROM capture_config").fetchone()[0] == 240
         assert db.execute("SELECT duration FROM clip_config").fetchone()[0] == 45

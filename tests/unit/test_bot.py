@@ -170,6 +170,24 @@ class Harness:
 
     async def emit(self, pts):
         value = event(identifier=uuid4().hex, pts=pts)
+        value = value.model_copy(
+            update={
+                "evidence": {
+                    **value.evidence,
+                    "highlights": {
+                        "visual": {
+                            "available": True,
+                            "duration_seconds": 12,
+                            "continuity": 1.0,
+                            "strength": 1.0,
+                            "start_pts": pts - 12,
+                        },
+                        "audio": {"available": False},
+                        "score_context": {},
+                    },
+                }
+            }
+        )
         row = insert_event(self.database, value, datetime.now(timezone.utc).isoformat())
         identifier = self.auto_repo.ingest_event(row, 0)
         self.auto_repo.evaluate(identifier, threshold=40, duration=30)
@@ -401,7 +419,13 @@ def test_render_failure_finishing_after_stop_remains_visible(tmp_path):
         value = event(identifier=uuid4().hex, pts=100)
         row = insert_event(h.database, value, datetime.now(timezone.utc).isoformat())
         candidate = h.auto_repo.ingest_event(row, 0)
-        h.auto_repo.evaluate(candidate, threshold=40, duration=30)
+        # This test targets a delayed renderer failure, so explicitly supply
+        # synthetic activity instead of a now-low-priority plain score change.
+        with h.auto_repo._connect() as db:
+            db.execute(
+                "UPDATE score_automation_candidates SET state='PENDING_QUEUE',score=65 WHERE candidate_id=?",
+                (candidate,),
+            )
         assert h.auto_repo.claim_for_submission(candidate)
         h.auto_repo.queued(candidate, "late-job")
         await h.bot.stop()

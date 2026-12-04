@@ -182,12 +182,38 @@ class ClipRepository:
         if approval not in {"APPROVED", "REJECTED"}:
             raise ValueError("invalid approval")
         with closing(self._connect()) as db, db:
-            return (
+            db.execute("BEGIN IMMEDIATE")
+            previous = db.execute(
+                "SELECT approval FROM clips WHERE id=? AND state='READY'", (clip_id,)
+            ).fetchone()
+            changed = (
                 db.execute(
                     "UPDATE clips SET approval=? WHERE id=? AND state='READY'", (approval, clip_id)
                 ).rowcount
                 == 1
             )
+            if changed and previous and previous[0] != approval:
+                candidate = db.execute(
+                    "SELECT score,confidence_json,reasons_json,assessment_version FROM score_automation_candidates WHERE job_id=?",
+                    (clip_id,),
+                ).fetchone()
+                if candidate and candidate[3] == "highlights-1":
+                    db.execute(
+                        "INSERT INTO highlight_reviews(clip_id,assessment_version,highlight_score,confidence_json,reasons_json,decision,reviewed_at) VALUES(?,?,?,?,?,?,?)",
+                        (
+                            clip_id,
+                            candidate[3],
+                            candidate[0],
+                            candidate[1],
+                            candidate[2],
+                            approval,
+                            datetime.now(timezone.utc).isoformat(),
+                        ),
+                    )
+                    db.execute(
+                        "DELETE FROM highlight_reviews WHERE id IN (SELECT id FROM highlight_reviews ORDER BY id DESC LIMIT -1 OFFSET 10000)"
+                    )
+            return changed
 
     def request_download(self, clip_id: str) -> bool:
         with closing(self._connect()) as db, db:

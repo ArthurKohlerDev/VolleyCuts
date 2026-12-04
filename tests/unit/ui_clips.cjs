@@ -23,7 +23,7 @@ const ids=[
   'clip-alert','clip-action-message','clip-count','clip-loaded-count','clip-pending-count','clip-approved-count','clip-rejected-count','clip-filters','clip-search','clip-source','clip-state','clip-review','clip-session',
   'clip-date-from','clip-date-to','clip-duration-min','clip-duration-max','clip-sort','clip-clear','clip-view-grid',
   'clip-view-list','clip-detail-close','clip-detail-source','clip-detail-title','clip-detail-meta','clip-detail-state',
-  'clip-detail-actions','clip-official','clip-permissions','clip-scopes','clip-enabled','clip-confirm','clip-duration',
+  'clip-detail-evidence','clip-detail-actions','clip-official','clip-permissions','clip-scopes','clip-enabled','clip-confirm','clip-duration',
   'clip-auto','clip-dir','clip-ttl','clip-limit','clip-save','clip-title','clip-create','clip-status'
 ];
 const elements=new Map(ids.map(id=>[id,new Element('div',id)]));
@@ -33,6 +33,7 @@ byId('clip-sort').value='newest';
 const clipA={id:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',origin:'LOCAL_CAPTURE',state:'READY',approval:'PENDING_REVIEW',title:'Ataque sintético',session_id:101,requested_at:'2026-12-02T14:00:00Z',requested_duration:24.5,actual_duration:24.5,file_size:1024};
 const clipB={id:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',origin:'LOCAL_CAPTURE',state:'READY',approval:'PENDING_REVIEW',title:'Bloqueio sintético',session_id:102,requested_at:'2026-12-02T13:00:00Z',requested_duration:18.5,actual_duration:18.5,file_size:1024};
 const clipC={id:'cccccccccccccccccccccccccccccccc',origin:'TWITCH_OFFICIAL',state:'FAILED',approval:'PENDING_REVIEW',title:'Clipe oficial sintético',session_id:null,requested_at:'2026-12-02T12:00:00Z',requested_duration:40,actual_duration:null,twitch_id:'synthetic-id',metadata_ready:true,download_requested:false,error_category:'download_failed'};
+clipA.automation={assessment_version:'highlights-1',score:74,signal_confidence:{ocr:0.95,visual:0.9,audio:null},reasons:['Atividade visual prolongada.']};
 let fixture=[clipA,clipB,clipC],failList=false,failAction=false,refreshCallback=null;
 const calls=[];
 function response(data,ok=true,status=200){return {ok,status,json:async()=>data};}
@@ -75,7 +76,7 @@ async function click(node){assert(node,'expected a rendered control');const hand
 
   await click(findAction('select',clipA.id));
   assert.equal(byId('clip-detail-title').textContent,'Ataque sintético');
-  assert.equal(byId('clip-detail').hidden,false);
+  assert.equal(byId('clip-detail').hidden,false);assert.match(byId('clip-detail-evidence').textContent,/Confiança OCR: 95%/);assert.match(byId('clip-detail-evidence').textContent,/Atividade visual prolongada/);assert.match(byId('clip-detail-meta').textContent,/Destaque experimental 74/);
   const download=walk(byId('clip-detail-actions')).find(node=>node.tagName==='a');
   assert.match(download.href,/\/api\/v1\/clips\/aaaaaaaa.*\/media\?download=true$/);
   assert.equal(download.download,clipA.id+'.mp4','download uses the existing local MP4 endpoint');

@@ -174,6 +174,9 @@ class ScoreAutomationService:
             "match": displayed_match,
             "counters": counters,
             "selection_policy": "LIVE_PRIORITY",
+            "assessment_model": "highlights-1"
+            if displayed_match and displayed_match["scope_kind"] == "LIVE_WINDOW"
+            else "ocr-reliability-legacy",
             "duration_seconds": config["duration"],
             "before_seconds": config["before_seconds"],
             "after_seconds": config["after_seconds"],
@@ -259,6 +262,32 @@ class ScoreAutomationService:
                 )
             return
         for candidate in await asyncio.to_thread(self.repo.queueable):
+            if (
+                candidate.get("assessment_version") == "highlights-1"
+                and not candidate["slot_reserved"]
+            ):
+                rows = await asyncio.to_thread(self.capture.store.timeline_rows)
+                available = [
+                    row["video_start"]
+                    for row in rows
+                    if (
+                        row["broadcaster_id"],
+                        row["stream_id"],
+                        row["epoch"],
+                        row["timeline_group"],
+                    )
+                    == (
+                        candidate["broadcaster_id"],
+                        candidate["stream_id"],
+                        candidate["epoch"],
+                        candidate["timeline_group"],
+                    )
+                ]
+                if available:
+                    await asyncio.to_thread(
+                        self.repo.fit_available_window, candidate["candidate_id"], min(available)
+                    )
+                    candidate = await asyncio.to_thread(self.repo.get, candidate["candidate_id"])
             if candidate["score"] < config["threshold"] and not candidate["slot_reserved"]:
                 await asyncio.to_thread(self.repo.finish, candidate["candidate_id"], "REJECTED")
                 continue

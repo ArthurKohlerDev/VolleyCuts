@@ -72,6 +72,7 @@
     return '';
   }
   function searchable(item) {
+    setText('clip-detail-evidence',[confidenceLabel(item),...(item.automation?.reasons||[])].filter(Boolean).join(' · '));
     const error=item.error_category?(errorLabels[item.error_category]||String(item.error_category).replaceAll('_',' ')):'';
     return [item.title,sourceLabels[item.origin],stateLabel(item),reviewLabel(item),error].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
   }
@@ -158,7 +159,7 @@
     const meta=element('div','clip-card-meta');meta.appendChild(element('span','',sourceLabels[item.origin]||'Origem indisponível'));meta.appendChild(element('time','',formatDate(dateValue(item))));copy.appendChild(meta);
     const labels=element('div','clip-card-labels');labels.appendChild(makeBadge(stateLabel(item),stateTone(item)));
     labels.appendChild(makeBadge(reviewLabel(item),item.approval==='APPROVED'?'approved':item.approval==='REJECTED'?'rejected':'review'));copy.appendChild(labels);
-    if(item.automation){copy.appendChild(element('p','clip-card-meta',(item.automation.match_label||'Automação anterior')+' · Pontuação '+(item.automation.score??'—')));}
+    if(item.automation){copy.appendChild(element('p','clip-card-meta',(item.automation.match_label||'Automação anterior')+' · '+assessmentLabel(item)));}
     select.appendChild(copy);article.appendChild(select);return article;
   }
   function listFor(rows) {
@@ -209,17 +210,20 @@
     const link=element('a','','Baixar MP4');link.href='/api/v1/clips/'+encodeURIComponent(item.id)+'/media?download=true';
     link.download=item.id+'.mp4';return link;
   }
+  function assessmentLabel(item){const a=item.automation;return a?(a.assessment_version==='highlights-1'?'Destaque experimental ':'Confiança técnica anterior ')+(a.score??'—'):'';}
+  function confidenceLabel(item){const c=item.automation?.signal_confidence;if(!c)return '';return Object.entries(c).map(([key,value])=>({ocr:'Confiança OCR',visual:'Continuidade visual',audio:'Cobertura de áudio'})[key]+': '+(value===null?'indisponível':Math.round(value*100)+'%')).join(' · ');}
   function renderDetails(item) {
     if(!item){detail.hidden=true;currentDetailId=null;lastDetailKey='';return;}
     detail.hidden=false;
     if(currentDetailId!==item.id){stopPlayback();currentDetailId=item.id;lastDetailKey='';}
-    const detailKey=JSON.stringify([item.id,item.title,item.origin,item.state,item.approval,item.session_id,dateValue(item),duration(item),item.error_category,item.file_size,item.metadata_ready,item.download_requested]);
+    const detailKey=JSON.stringify([item.id,item.title,item.origin,item.state,item.approval,item.session_id,dateValue(item),duration(item),item.error_category,item.file_size,item.metadata_ready,item.download_requested,item.automation]);
     if(detailKey===lastDetailKey)return;
     lastDetailKey=detailKey;
     setText('clip-detail-source',sourceLabels[item.origin]||'Origem indisponível');
     setText('clip-detail-title',item.title||'Corte sem título');
     const session=item.session_id===null||item.session_id===undefined?'Sessão não identificada':'Sessão '+item.session_id;
-    setText('clip-detail-meta',[formatDate(dateValue(item)),duration(item)===null?'Duração indisponível':Number(duration(item)).toFixed(1)+' s',session,item.automation?((item.automation.match_label||'Automação anterior')+' · Pontuação '+(item.automation.score??'—')):''].filter(Boolean).join(' · '));
+    setText('clip-detail-meta',[formatDate(dateValue(item)),duration(item)===null?'Duração indisponível':Number(duration(item)).toFixed(1)+' s',session,item.automation?((item.automation.match_label||'Automação anterior')+' · '+assessmentLabel(item)):''].filter(Boolean).join(' · '));
+    setText('clip-detail-evidence',[confidenceLabel(item),...(item.automation?.reasons||[])].filter(Boolean).join(' · '));
     const error=item.error_category?(errorLabels[item.error_category]||'Detalhe técnico: '+String(item.error_category).replaceAll('_',' ')):'';
     setText('clip-detail-state',error?stateLabel(item)+' · '+error:stateLabel(item));
     playerWrap.hidden=!mediaReady(item);
@@ -241,7 +245,7 @@
     setText('clip-pending-count',clips.filter(item=>item.state==='READY'&&item.approval==='PENDING_REVIEW').length);
     setText('clip-approved-count',clips.filter(item=>item.state==='READY'&&item.approval==='APPROVED').length);
     setText('clip-rejected-count',clips.filter(item=>item.state==='READY'&&item.approval==='REJECTED').length);
-    const renderKey=JSON.stringify([clips.length,view,selectedId,rows.map(item=>[item.id,item.title,item.origin,item.state,item.approval,dateValue(item),duration(item),item.error_category,item.session_id])]);
+    const renderKey=JSON.stringify([clips.length,view,selectedId,rows.map(item=>[item.id,item.title,item.origin,item.state,item.approval,dateValue(item),duration(item),item.error_category,item.session_id,item.automation])]);
     if(renderKey!==lastRenderKey){
       lastRenderKey=renderKey;itemsNode.className='clip-items '+(view==='grid'?'clip-grid':'clip-list-mode');itemsNode.replaceChildren();
       if(!clips.length&&!rows.length)itemsNode.appendChild(emptyPanel('Ainda não há cortes','Os próximos momentos registrados aparecerão aqui.'));
