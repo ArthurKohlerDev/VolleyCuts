@@ -1,5 +1,14 @@
 # Arquitetura técnica proposta
 
+## Extensão 09.5 — relevância experimental durante a live
+
+ActivityAnalyzer reutiliza frames amostrados e PCM opcional sob a mesma reserva de
+segmento. Resumos limitados acompanham SCORE_CHANGED; highlights-1 separa confiança de
+relevância e só afeta novos candidatos LIVE_WINDOW. Renderer, cotas e idempotência são
+os existentes. Migração 12 preserva avaliações antigas e registra revisão humana, sem
+treinamento automático. Contratos, pesos, falhas e evidências em [MISSION_09_5.md](MISSION_09_5.md).
+
+
 ## Extensão 09.4 — coordenação autônoma
 
 `BotCoordinator` gerencia a intenção opt-in, espera por live e a ativação sequencial de

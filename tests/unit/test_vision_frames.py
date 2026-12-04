@@ -10,7 +10,10 @@ from volleycuts.vision.frames import FrameExtractor
 from volleycuts.vision.models import VisionError
 
 
-@pytest.mark.parametrize("outcome", ["success", "invalid_pts", "process_failure", "cancelled"])
+@pytest.mark.parametrize(
+    "outcome",
+    ["success", "invalid_pts", "process_failure", "cancelled", "audio_success", "audio_failure"],
+)
 def test_frame_extraction_holds_and_releases_the_segment_lease(tmp_path, monkeypatch, outcome):
     async def exercise():
         from volleycuts.vision import frames
@@ -31,6 +34,13 @@ def test_frame_extraction_holds_and_releases_the_segment_lease(tmp_path, monkeyp
                 await asyncio.Event().wait()
             if outcome == "process_failure":
                 raise VisionError("media_process_failed")
+            if "f32le" in args:
+                if outcome == "audio_failure":
+                    raise TimeoutError()
+                import numpy as np
+
+                assert kwargs["maximum"] == 192000 and kwargs["timeout"] == 2
+                return np.full(16000, 0.1, dtype="<f4").tobytes()
             if "-show_frames" in args:
                 pts = [float("nan")] if outcome == "invalid_pts" else [i / 3 for i in range(6)]
                 return json.dumps(
@@ -44,6 +54,7 @@ def test_frame_extraction_holds_and_releases_the_segment_lease(tmp_path, monkeyp
                 store=store, toolchain=SimpleNamespace(ffmpeg="ffmpeg", ffprobe="ffprobe")
             )
         )
+        extractor.audio_enabled = outcome.startswith("audio_")
         if outcome == "cancelled":
             task = asyncio.create_task(extractor.extract(row, 3))
             await asyncio.wait_for(entered.wait(), 3)
@@ -51,13 +62,20 @@ def test_frame_extraction_holds_and_releases_the_segment_lease(tmp_path, monkeyp
             assert isinstance(
                 (await asyncio.gather(task, return_exceptions=True))[0], asyncio.CancelledError
             )
-        elif outcome == "success":
+        elif outcome in {"success", "audio_success", "audio_failure"}:
             result = await extractor.extract(row, 3)
             assert [f.pts for f in result] == [i / 3 for i in range(6)]
             assert all(
                 f.context == ("broadcaster-1", "stream-1", "a" * 32, "a" * 32) for f in result
             )
             assert all(f.segment_id == row["id"] and f.sequence == 0 for f in result)
+            if outcome == "audio_success":
+                assert result[0].audio and result[0].audio_error is None
+            if outcome == "audio_failure":
+                assert not result[0].audio and result[0].audio_error == "audio_unavailable"
+                await extractor.extract(row, 3)
+                await extractor.extract(row, 3)
+                assert extractor.audio_disabled
         else:
             with pytest.raises(VisionError):
                 await extractor.extract(row, 3)

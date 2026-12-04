@@ -84,11 +84,32 @@ class Profile(InputModel):
         return self
 
 
+class ActivityRegion(InputModel):
+    x: float = Field(default=0, ge=0, lt=1)
+    y: float = Field(default=0.25, ge=0, lt=1)
+    width: float = Field(default=1, gt=0, le=1)
+    height: float = Field(default=0.75, gt=0, le=1)
+
+    @model_validator(mode="after")
+    def bounded(self):
+        if self.x + self.width > 1.000001 or self.y + self.height > 1.000001:
+            raise ValueError("activity region exceeds image")
+        return self
+
+
+class HighlightConfig(InputModel):
+    visual_enabled: bool = True
+    audio_enabled: bool = False
+    playfield: ActivityRegion = Field(default_factory=ActivityRegion)
+    exclude: list[ActivityRegion] = Field(default_factory=list, max_length=8)
+
+
 class VisionConfig(InputModel):
     enabled: bool = False
     profile_id: str = Field(default="just-volleyball", pattern=r"^[a-z][a-z0-9-]{0,47}$")
     fps: float = Field(default=3, ge=0.5, le=6)
     frame_queue_size: int = Field(default=6, ge=1, le=12)
+    highlights: HighlightConfig = Field(default_factory=HighlightConfig)
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +126,8 @@ class Frame:
     height: int
     rgb: bytes
     queued_at: float = field(default_factory=time.monotonic)
+    audio: tuple[tuple[float, float], ...] = ()
+    audio_error: str | None = None
 
     @property
     def context(self):

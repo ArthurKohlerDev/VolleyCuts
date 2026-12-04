@@ -9,7 +9,8 @@ import time
 
 import pytest
 
-from tests.fixtures.vision import ScoreboardSource, make_source
+from tests.fixtures.vision import ScoreboardSource
+from tests.fixtures.highlights import make_source
 from tests.unit.test_bot import Monitor
 from volleycuts.capture.runner import Toolchain
 from volleycuts.capture.service import CaptureService

@@ -1,5 +1,17 @@
 # Registro de decisões
 
+## D26 — 09.5: atividade observada e destaque explicável (2026-12-03)
+
+Autorizado um classificador experimental ao vivo, sem modelos esportivos inventados.
+Decisão: confiança OCR é filtro, atividade visual normalizada é evidência de interesse,
+áudio é opcional/desativado por padrão e contexto é limitado. Nenhum dado ausente recebe
+bônus. Incrementos unitários confiáveis alimentam o bot; resets não contaminam grupos
+nem delimitam partidas. Novos intervalos usam highlights-1; o modelo manual/legado é
+preservado e identificado. PCM limitado reutiliza o lease, sem outra captura. Circuit
+breakers mantêm captura independente. Revisões guardam evidência, sem treinar/pontuar
+novamente. Avaliação real anotada segue pendente; não há dependência nova ou merge.
+
+
 ## D25 — 09.4: bot, intervalos provisórios e recuperação limitada (2026-12-03)
 
 O mantenedor autorizou um único controle para toda a live, sem partidas manuais no fluxo

@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from volleycuts.core.bot import BotCoordinator, BotError
+from volleycuts.vision.models import HighlightConfig
 
 
 MESSAGES = {
@@ -47,6 +48,15 @@ def bot_router(service: BotCoordinator) -> APIRouter:
     @router.get("/api/v1/bot/status")
     async def read_status():
         return status()
+
+    @router.get("/api/v1/bot/analysis")
+    async def analysis():
+        return {"config": service.vision.repo.config().highlights.model_dump()}
+
+    @router.put("/api/v1/bot/analysis")
+    async def configure_analysis(body: HighlightConfig):
+        await service.vision.update_highlights(body)
+        return {"config": body.model_dump()}
 
     @router.post("/api/v1/bot/start")
     async def start(body: StartInput):

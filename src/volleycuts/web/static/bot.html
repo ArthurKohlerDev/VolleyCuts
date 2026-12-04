@@ -17,3 +17,29 @@
   </section>
   <p class="auto-small">Configuração inicial e diagnóstico: <a href="#configuracoes">conta Twitch</a> · <a href="#monitoramento">canal e captura</a> · <a href="#visao">perfil do placar</a>. Esses controles ficam na área avançada e não precisam ser ligados separadamente para operar o bot.</p>
 </div>
+
+<section class="ops-panel"><h3>Seleção experimental de destaques</h3>
+<p>Confiança da leitura e pontuação de destaque são medidas diferentes. O movimento indica atividade possível; não identifica ataque, defesa ou rally verdadeiro.</p>
+<p id="bot-analysis-status" role="status">Analisadores aguardando mídia.</p>
+<details><summary>Área de jogo, exclusões e áudio</summary>
+<form id="bot-analysis-form" class="auto-settings">
+<label><input id="bot-visual" type="checkbox" checked> Avaliar atividade visual nos frames existentes</label>
+<label><input id="bot-audio" type="checkbox"> Avaliar energia relativa do áudio (opcional)</label>
+<p>Áudio pode ser desligado durante a live sem parar o bot. Música ou volume alto não provam uma boa jogada.</p>
+<p>Área de jogo em porcentagem da imagem. As regiões do perfil OCR são excluídas automaticamente.</p>
+<div class="auto-fields">
+<label>Esquerda (%)<input id="bot-roi-x" type="number" min="0" max="99" value="0" required></label>
+<label>Topo (%)<input id="bot-roi-y" type="number" min="0" max="99" value="25" required></label>
+<label>Largura (%)<input id="bot-roi-width" type="number" min="1" max="100" value="100" required></label>
+<label>Altura (%)<input id="bot-roi-height" type="number" min="1" max="100" value="75" required></label>
+</div>
+<p>Exclusão adicional opcional: HUD, webcam ou região estática.</p>
+<label><input id="bot-exclude" type="checkbox"> Excluir retângulo adicional</label>
+<div class="auto-fields">
+<label>Esquerda (%)<input id="bot-ex-x" type="number" min="0" max="99" value="0" required></label>
+<label>Topo (%)<input id="bot-ex-y" type="number" min="0" max="99" value="0" required></label>
+<label>Largura (%)<input id="bot-ex-width" type="number" min="1" max="100" value="10" required></label>
+<label>Altura (%)<input id="bot-ex-height" type="number" min="1" max="100" value="10" required></label>
+</div>
+<button type="submit" class="auto-secondary">Salvar análise</button><p id="bot-analysis-feedback" role="status" aria-live="polite"></p>
+</form></details></section>

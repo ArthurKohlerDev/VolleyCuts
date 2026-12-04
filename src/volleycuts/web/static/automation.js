@@ -37,7 +37,7 @@
     text('auto-scope-kind',match?.scope_kind==='LIVE_WINDOW'?'INTERVALO PROVISÓRIO POR TEMPO':'PARTIDA MANUAL');
     el('auto-library').textContent=match?.scope_kind==='LIVE_WINDOW'?'Ver intervalo na Biblioteca':'Ver partida na Biblioteca';
     if(matchKey&&match?.id===matchKey)matchKey=null;
-    const timed=match?.scope_kind==='LIVE_WINDOW';
+    const timed=match?.scope_kind==='LIVE_WINDOW';text('auto-quota-copy',timed?'Cota deste intervalo provisório; renova durante a live.':'O limite acompanha a partida, mesmo após reiniciar.');
     const badge=el('auto-state');badge.textContent=timed&&status.state==='LIMIT_REACHED'?'Limite do intervalo atingido':states[status.state]||'Estado indisponível';badge.dataset.tone=status.error?'error':status.state==='ACTIVE'?'ok':'idle';
     if(!dirty&&!busy){el('auto-threshold').value=status.threshold;el('auto-experimental').checked=status.experimental;el('auto-duration').value=status.duration_seconds;el('auto-limit').value=status.clip_limit;warning();}
     text('auto-match-title',match?(match.label+(open?' · em andamento':' · encerrada')):'Nenhuma partida iniciada');
@@ -53,7 +53,7 @@
     if(status.managed_by_bot){text('auto-match-copy','O bot controla este intervalo; ele não representa uma partida detectada.');text('auto-guidance','Use INICIAR/PARAR BOT na tela principal. Os controles avançados ficam somente para diagnóstico enquanto ele está ligado.');}
     const tbody=el('auto-candidates');tbody.replaceChildren();
     const rows=status.candidates.filter(c=>c.match_id===match?.id).slice(0,20);
-    for(const row of rows){const tr=document.createElement('tr');for(const value of [row.score??'—',candidates[row.state]||'Aguardando',reasons[row.error_category]||(row.error_category?'Falha no processamento; confira Monitoramento':row.state==='REJECTED'?'Abaixo da pontuação mínima':'—')]){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}const td=document.createElement('td');if(row.job_id){const button=document.createElement('button');button.type='button';button.className='auto-secondary';button.textContent='Ver na Biblioteca';button.onclick=()=>library(row.match_id,row.job_id);td.appendChild(button);}else td.textContent='—';tr.appendChild(td);tbody.appendChild(tr);}
+    for(const row of rows){const tr=document.createElement('tr');for(const value of [(row.assessment_version==='highlights-1'?'Destaque ':'Técnica ')+(row.score??'—'),candidates[row.state]||'Aguardando',reasons[row.error_category]||(row.error_category?'Falha no processamento; confira Monitoramento':row.state==='REJECTED'?(row.reasons?.join(' ')||'Abaixo da pontuação mínima'):'—')]){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}const td=document.createElement('td');if(row.job_id){const button=document.createElement('button');button.type='button';button.className='auto-secondary';button.textContent='Ver na Biblioteca';button.onclick=()=>library(row.match_id,row.job_id);td.appendChild(button);}else td.textContent='—';tr.appendChild(td);tbody.appendChild(tr);}
     if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent=timed?'Nenhum candidato neste intervalo.':'Nenhum candidato nesta partida.';tr.appendChild(td);tbody.appendChild(tr);}
     controls();
   }
