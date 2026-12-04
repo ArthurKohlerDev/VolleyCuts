@@ -50,7 +50,7 @@ def test_schema_is_forward_migrated_and_automation_starts_disabled(tmp_path):
     database = initialize_database(tmp_path)
     repo = AutomationRepository(database)
     repo.initialize()
-    assert sqlite3.connect(database).execute("PRAGMA user_version").fetchone() == (13,)
+    assert sqlite3.connect(database).execute("PRAGMA user_version").fetchone() == (14,)
     config = repo.config()
     assert config["enabled"] is False
     assert config["threshold"] == 60

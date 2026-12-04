@@ -1,6 +1,7 @@
 """Local HTTP presentation layer."""
 
 import logging
+import asyncio
 
 from starlette.requests import Request as StarletteRequest
 from contextlib import asynccontextmanager
@@ -37,6 +38,8 @@ from volleycuts.storage.bot import BotRepository
 from volleycuts.core.bot import BotCoordinator
 from volleycuts.web.bot import bot_router
 from volleycuts.web.local_storage import storage_router
+from volleycuts.vod.service import VodService
+from volleycuts.web.vod import vod_router
 
 
 class SafeFastAPI(FastAPI):
@@ -109,6 +112,19 @@ def create_app(
         automation,
         BotRepository(config.data_dir / "volleycuts.sqlite3"),
     )
+    vod = VodService(
+        local_clips,
+        vision.repo,
+        busy=lambda: (
+            bot.requested
+            or capture_service.state in {"STARTING", "CAPTURING", "RECONNECTING", "STOPPING"}
+            or capture_service.config()["enabled"]
+            or vision.config.enabled
+            or automation.repo.config()["enabled"]
+            or bool(local_clips.jobs.active())
+        ),
+    )
+    resource_lock = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -124,6 +140,7 @@ def create_app(
             await vision.start_app()
             await automation.start()
             await bot.start_app()
+            await vod.start_app()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -135,6 +152,7 @@ def create_app(
         finally:
             failed = False
             for service in (
+                vod,
                 bot,
                 automation,
                 vision,
@@ -169,6 +187,8 @@ def create_app(
     app.include_router(vision_router(vision))
     app.state.score_automation = automation
     app.state.bot = bot
+    app.state.vod = vod
+    app.include_router(vod_router(vod, session))
     app.include_router(bot_router(bot))
     app.include_router(score_automation_router(automation, lambda: bot.requested))
 
@@ -185,6 +205,7 @@ def create_app(
                 "/api/v1/vision/",
                 "/api/v1/score-automation/",
                 "/api/v1/bot/",
+                "/api/v1/vod/",
             )
         ):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
@@ -230,7 +251,30 @@ def create_app(
                     "message": "Pare o bot antes de alterar os controles técnicos. A captura atual foi preservada.",
                 },
             )
-        response = await call_next(request)
+        resource_mutation = request.method not in {"GET", "HEAD"} and path.startswith(
+            (
+                "/api/v1/bot/",
+                "/api/v1/capture/",
+                "/api/v1/vision/",
+                "/api/v1/score-automation/",
+                "/api/v1/monitor/",
+                "/api/v1/clips/local-storage",
+                "/api/v1/vod/",
+            )
+        )
+        if resource_mutation:
+            async with resource_lock:
+                if vod.active and not path.startswith("/api/v1/vod/"):
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "detail": "vod_resource_busy",
+                            "message": "Cancele ou aguarde a análise VOD antes de usar o modo LIVE ou alterar o armazenamento.",
+                        },
+                    )
+                response = await call_next(request)
+        else:
+            response = await call_next(request)
         if path == "/" or path.startswith(
             (
                 "/static/",
@@ -241,6 +285,7 @@ def create_app(
                 "/api/v1/vision/",
                 "/api/v1/score-automation/",
                 "/api/v1/bot/",
+                "/api/v1/vod/",
             )
         ):
             response.headers["Cache-Control"] = "no-store"

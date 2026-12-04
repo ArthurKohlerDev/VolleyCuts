@@ -1,5 +1,24 @@
 # Registro de decisões
 
+## D28 — 09.7: ranking global local e acesso Twitch explícito (2026-12-04)
+
+A missão autoriza importação local quando o acesso direto não puder ser oferecido com
+confiabilidade. O protótipo scoring.offline exige CSV histórico; clips.vod já oferece
+renderer validado. Decisão: reutilizar o renderer e o motor visual/highlights-1, com
+coordenador offline e persistência próprios, sem adaptar gravação ao buffer LIVE.
+Ler toda a mídia antes do ranking e manter sua identidade aberta garante disponibilidade
+local das janelas escolhidas sem copiar a gravação. Uma tarefa, memória/temporário
+limitados e mutex HTTP protegem recursos. Migração aditiva 14 e origem VOD_LOCAL
+conservam Biblioteca/armazenamento/revisão. Sem dependências novas ou alteração do fluxo
+LIVE fora da exclusão mútua solicitada.
+
+Get Videos verifica metadados e proprietário, mas não comprova acesso à mídia. O Streamlink
+fixado foi investigado; acesso restrito, descontinuidades e alinhamento de offsets entre
+duas fases ainda precisam de adaptador validado. Não foi feita integração Twitch real.
+Decisão: direct_access=false e alternativa local explícita; não usar URLs assinadas,
+tokens de navegador, conteúdo protegido ou download integral como atalho. O critério
+principal de colar link permanece pendente, documentado na interface e no relatório.
+
 ## D27 — 09.6: destino independente e snapshots imutáveis (2026-12-03)
 
 Autorizada escolha de pasta de clipes pelo painel, sem migrar arquivos ou instalação ativa.

@@ -56,7 +56,7 @@ def test_database_initialization_is_idempotent(tmp_path):
     assert initialize_database(path.parent) == path
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT value FROM example").fetchone() == ("preserved",)
-        assert db.execute("PRAGMA user_version").fetchone() == (13,)
+        assert db.execute("PRAGMA user_version").fetchone() == (14,)
 
 
 def test_api_startup_and_endpoints(tmp_path):

@@ -39,6 +39,10 @@ class LocalStorageRepository:
                 f"SELECT 1 FROM local_render_jobs WHERE state IN ({marks}) LIMIT 1", ACTIVE_STATES
             ).fetchone():
                 raise LocalStorageError("local_storage_busy")
+            if db.execute(
+                "SELECT 1 FROM vod_jobs WHERE state IN ('ANALYZING','RANKING','RENDERING') LIMIT 1"
+            ).fetchone():
+                raise LocalStorageError("local_storage_busy")
             db.execute(
                 "UPDATE local_clip_storage_config SET directory=?,storage_limit=?,min_free_bytes=?,volume_serial=?,verified_at=? WHERE id=1",
                 (

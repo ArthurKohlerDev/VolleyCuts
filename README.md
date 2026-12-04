@@ -2,7 +2,21 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status desta branch: Missão 09.6 experimental em revisão, sobre a 09.5. Homologação humana e integração pendentes; não há merge das missões anteriores.**
+**Status desta branch: Missão 09.7 experimental em revisão, sobre a 09.6. Homologação humana e integração pendentes; sem merge. Acesso direto à mídia Twitch ainda indisponível.**
+
+## Analisar uma gravação pelo painel
+
+Em **Analisar VOD**, confirme a autorização, escolha um MP4 local, o perfil OCR salvo,
+até 20 clipes (padrão 10) e 5–60 s por clipe (padrão 30). **ANALISAR MP4 AUTORIZADO**
+percorre toda a mídia antes de ordenar os candidatos, eliminar sobreposições e gerar
+os MP4s no destino da 09.6. Progresso, comparação e cancelamento ficam no painel;
+reprodução, download e revisão ficam na Biblioteca. Pare o modo LIVE para analisar.
+
+O link Twitch aceita consulta oficial de metadados do próprio canal; **a análise direta
+do link não está implementada**. O painel informa essa limitação e oferece a importação
+local autorizada, sem apresentar a consulta como download. Não há cópia permanente da
+gravação, partidas manuais ou clipes fabricados para preencher a quantidade.
+[Uso, impedimento técnico, testes e MP4s de evidência](docs/MISSION_09_7.md).
 
 ## Escolher o HD dos clipes
 

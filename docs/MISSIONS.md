@@ -1,5 +1,13 @@
 # Missões e critérios de aceite
 
+## Missão 09.7 — análise global de gravações
+
+**Em revisão; sem homologação ou integração.** Alternativa de MP4 local autorizado
+funcional pelo painel, análise completa amostrada, ranking global, MP4/Biblioteca,
+cancelamento, limites, persistência e isolamento LIVE. Consulta de metadados Twitch
+implementada; **análise direta do link pendente**, sem declaração de aceite do critério
+principal. Investigação, evidências e roteiro: [MISSION_09_7.md](MISSION_09_7.md).
+
 ## Missão 09.6 — armazenamento dos clipes locais
 
 **Em revisão, sem homologação nem integração.** Escolha de pasta pelo painel/Windows,

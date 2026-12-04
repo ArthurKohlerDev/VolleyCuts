@@ -14,6 +14,16 @@
 
 # Changelog
 
+## Não lançado — Missão 09.7 (experimental)
+
+- Painel de análise global de MP4 local autorizado: OCR, ActivityAnalyzer e highlights-1,
+  ranking após leitura integral amostrada, deduplicação, até 20 MP4s e Biblioteca existente.
+- Consulta oficial de metadados Twitch com domínio/ID/conta validados. Acesso direto à
+  mídia continua indisponível e é informado explicitamente; alternativa local funcional.
+- Migração aditiva 14, tarefas/candidatos persistidos, cancelamento e recuperação de
+  publicação, idempotência e repetição intencional, limites e exclusão mútua com LIVE.
+- Destino/quota/volume da 09.6 preservados por job; sem apagar ou sobrescrever MP4s antigos.
+
 ## Não lançado — Missão 09.6 (experimental)
 
 - Pasta de clipes locais no painel, seletor Windows, espaço/limites e preferência SQLite

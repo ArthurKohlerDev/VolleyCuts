@@ -1,5 +1,14 @@
 # Arquitetura técnica proposta
 
+## Extensão 09.7 — análise global de gravação local
+
+VodService lê MP4 autorizado em blocos limitados, reutiliza OCR/VisualDetector/atividade
+e highlights-1 e só seleciona após EOF. VodRepository persiste jobs/candidatos e os MP4s
+na Biblioteca existente; migração 14. Origem local, destino 09.6 por snapshot, um job,
+uma renderização e exclusão mútua com LIVE. Twitch Get Videos consulta metadados;
+acesso direto à mídia permanece desabilitado por falta de adaptador temporal/restrito
+validado. Contratos e evidências: [MISSION_09_7.md](MISSION_09_7.md).
+
 ## Extensão 09.6 — armazenamento local por job
 
 LocalClipService tem preferência SQLite independente de clipes oficiais. Destino, limite,
