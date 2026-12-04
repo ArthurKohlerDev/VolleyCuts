@@ -97,7 +97,7 @@ def test_migrations_five_and_six_preserve_v4_rows_as_unresolved(tmp_path):
     initialize_database(tmp_path)
     store = CaptureStore(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
         assert (
             connection.execute("SELECT storage_root_id FROM capture_segments").fetchone()[0] is None
         )
@@ -263,7 +263,7 @@ def test_migration_six_adds_process_identity_without_losing_leases(tmp_path):
     initialize_database(tmp_path)
 
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
         columns = {row[1] for row in connection.execute("PRAGMA table_info(capture_reservations)")}
         assert {"owner_instance_id", "owner_process_started_at"} <= columns
         assert connection.execute(

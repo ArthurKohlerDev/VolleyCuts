@@ -281,6 +281,7 @@ def test_migration_preserves_v9_settings_candidates_and_existing_clip_records(tm
             INSERT INTO score_automation_config VALUES(1,1,40,1);
             CREATE TABLE score_automation_candidates(candidate_id TEXT PRIMARY KEY,state TEXT,job_id TEXT);
             INSERT INTO score_automation_candidates VALUES('old','SUCCEEDED','old-mp4');
+            CREATE TABLE local_render_jobs(id TEXT PRIMARY KEY);
             CREATE TABLE clips(id TEXT PRIMARY KEY,state TEXT,approval TEXT);
             INSERT INTO clips VALUES('old-mp4','READY','APPROVED');
             PRAGMA user_version=9;
@@ -288,7 +289,7 @@ def test_migration_preserves_v9_settings_candidates_and_existing_clip_records(tm
     initialize_database(tmp_path)
     initialize_database(tmp_path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (12,)
+        assert db.execute("PRAGMA user_version").fetchone() == (13,)
         assert db.execute(
             "SELECT enabled,threshold,experimental,clip_limit FROM score_automation_config"
         ).fetchone() == (1, 40, 1, 10)

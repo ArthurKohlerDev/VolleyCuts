@@ -36,6 +36,7 @@ from volleycuts.scoring.repository import AutomationRepository
 from volleycuts.storage.bot import BotRepository
 from volleycuts.core.bot import BotCoordinator
 from volleycuts.web.bot import bot_router
+from volleycuts.web.local_storage import storage_router
 
 
 class SafeFastAPI(FastAPI):
@@ -162,6 +163,7 @@ def create_app(
     app.include_router(monitor_router(supervisor))
     app.include_router(router_for_clips(clip_manager))
     app.state.local_clips = local_clips
+    app.include_router(storage_router(local_clips))
     app.include_router(capture_router(capture_service, local_clips))
     app.state.vision = vision
     app.include_router(vision_router(vision))

@@ -123,6 +123,7 @@ def test_identity_mismatch_releases_new_reservation(tmp_path):
     async def exercise():
         released = []
         store = SimpleNamespace(
+            config=lambda: {"directory": ""},
             reserve_window=lambda **kw: {
                 "token": "new-lease",
                 "segments": [
@@ -160,7 +161,7 @@ def test_identity_mismatch_releases_new_reservation(tmp_path):
 @pytest.mark.parametrize("failure", ["disk_full", "invalid_output", "ffmpeg_failed"])
 def test_renderer_cleans_incomplete_outputs(tmp_path, monkeypatch, failure):
     async def exercise():
-        from volleycuts.capture import rendering
+        from volleycuts.clips import local_storage
 
         db = initialize_database(tmp_path)
         capture = SimpleNamespace(toolchain=SimpleNamespace(ffmpeg="unused", ffprobe="unused"))
@@ -169,7 +170,15 @@ def test_renderer_cleans_incomplete_outputs(tmp_path, monkeypatch, failure):
         root = tmp_path / "capture"
         with managed_capture_epoch(root, epoch) as folder:
             (folder / "segment-000000.ts").write_bytes(b"synthetic-input")
-        job = {"id": "f" * 32, "epoch": epoch, "start_pts": 0.0, "end_pts": 5.0}
+        job = {
+            "id": "f" * 32,
+            "epoch": epoch,
+            "start_pts": 0.0,
+            "end_pts": 5.0,
+            "storage_root": str(service.root),
+            "storage_limit": 1024**3,
+            "min_free_bytes": 0,
+        }
         rows = [
             {
                 "epoch": epoch,
@@ -181,9 +190,11 @@ def test_renderer_cleans_incomplete_outputs(tmp_path, monkeypatch, failure):
         ]
         if failure == "disk_full":
             monkeypatch.setattr(
-                rendering.shutil, "disk_usage", lambda path: SimpleNamespace(free=0)
+                local_storage.shutil,
+                "disk_usage",
+                lambda path: SimpleNamespace(free=0),
             )
-            expected = "insufficient_storage"
+            expected = "local_storage_low_space"
         else:
 
             async def run_child(*args, **kwargs):
@@ -207,7 +218,9 @@ def test_renderer_cleans_incomplete_outputs(tmp_path, monkeypatch, failure):
             )
         with pytest.raises(RenderError, match=expected):
             await service._render(job, rows, asyncio.Event(), "test-lease", time.monotonic())
-        assert not list((service.root / "temp").iterdir())
-        assert not list((service.root / "originals").iterdir())
+        assert not (service.root / "temp").exists() or not list((service.root / "temp").iterdir())
+        assert not (service.root / "originals").exists() or not list(
+            (service.root / "originals").iterdir()
+        )
 
     asyncio.run(exercise())

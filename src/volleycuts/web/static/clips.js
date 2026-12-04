@@ -19,7 +19,7 @@
     CANCELLED:'Cancelado'
   };
   const reviewLabels = {PENDING_REVIEW:'Aguardando revisão', APPROVED:'Aprovado', REJECTED:'Rejeitado'};
-  const errorLabels = {
+  const errorLabels = {local_storage_unavailable:'HD indisponível; reconecte a unidade. Nenhum redirecionamento foi feito.',local_storage_volume_changed:'A unidade foi trocada; reconecte o HD correto.',local_storage_low_space:'Espaço livre insuficiente; confira Armazenamento em Meu bot.',local_storage_limit_reached:'Limite local atingido; confira Armazenamento em Meu bot.',local_storage_not_writable:'Sem acesso de gravação; confira a pasta e as permissões.',local_storage_permission_denied:'Permissão de gravação negada; escolha uma pasta gravável.',local_storage_changed:'O destino mudou durante o envio; confira o armazenamento.',
     request_expired:'Solicitação expirou antes da criação',
     uncertain_create:'Resultado da solicitação oficial incerto; não será repetida automaticamente',
     interrupted_download:'Download interrompido', interrupted_render:'Renderização interrompida',

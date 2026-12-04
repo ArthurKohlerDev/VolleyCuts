@@ -12,6 +12,9 @@ from pydantic import BaseModel, Field
 
 from volleycuts.clips.manager import ClipError
 from volleycuts.clips.winfiles import ManagedRead, UnsafePathError, managed_directories
+from volleycuts.clips.local_storage import volume_serial
+from volleycuts.storage.local_clips import LocalStorageError
+from volleycuts.storage.render_jobs import RenderJobRepository
 
 
 class ConfigInput(BaseModel):
@@ -158,6 +161,19 @@ def router_for_clips(manager):
         ):
             return JSONResponse(status_code=404, content={"detail": "Clipe indisponível"})
         root = Path(row["storage_root"])
+        if row["origin"] == "LOCAL_CAPTURE":
+            job = RenderJobRepository(manager.repo.path, root).get(clip_id)
+            if job and job.get("volume_serial"):
+                try:
+                    if volume_serial(root) != job["volume_serial"]:
+                        raise LocalStorageError("local_storage_volume_changed")
+                except LocalStorageError:
+                    return JSONResponse(
+                        status_code=503,
+                        content={
+                            "detail": "O HD deste clipe está indisponível ou foi trocado. Reconecte a unidade original; o vídeo e seu caminho foram preservados."
+                        },
+                    )
         # Enter before responding so failures never expose paths or result in partial headers.
         lock = managed_directories(root)
         opened = None

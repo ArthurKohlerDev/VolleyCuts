@@ -12,6 +12,19 @@
     <article><small>CLIPES PENDENTES</small><strong id="bot-pending">0</strong><span>na fila ou em processamento</span></article>
   </div>
   <section class="ops-panel"><div class="panel-heading"><h3>Sua Biblioteca</h3><a class="button-link" href="#biblioteca">Abrir Biblioteca</a></div><p>Os MP4s finais ficam fora do buffer circular e mantêm os controles de revisão e download.</p><p id="bot-failure" role="status">Última falha: nenhuma.</p></section>
+  <section class="ops-panel" aria-labelledby="storage-title"><h3 id="storage-title">Armazenamento</h3>
+<p>Escolha onde os clipes automáticos locais serão salvos. Esta preferência é independente dos clipes oficiais da Twitch.</p>
+<p id="storage-current">Consultando pasta…</p><p id="storage-mp4"></p><p id="storage-free"></p>
+<p id="storage-state" role="status" aria-live="polite"></p><p id="storage-last-error"></p>
+<form id="storage-form" class="auto-settings">
+<label for="storage-directory">Pasta dos clipes locais</label><input id="storage-directory" type="text" maxlength="1000" required placeholder="D:\VolleyCuts\Clipes" autocomplete="off">
+<div class="auto-actions"><button id="storage-browse" type="button" class="auto-secondary" disabled>Escolher pasta no Windows</button><button id="storage-save" type="submit" disabled>Salvar destino</button></div>
+<details><summary>Limites do armazenamento local</summary><div class="auto-fields">
+<label>Limite nesta pasta (GB)<input id="storage-limit" type="number" value="5" min="0.0625" max="1024" step="0.0625" required></label>
+<label>Manter livre no HD (GB)<input id="storage-min-free" type="number" value="0.25" min="0" max="64" step="0.0625" required></label>
+</div></details><p id="storage-feedback" role="status" aria-live="polite"></p>
+<p class="auto-small">Os MP4s ficam na subpasta originals do destino escolhido, separados do buffer circular. A pasta pode ser criada ao salvar. Nenhum vídeo é movido ou apagado, e a live não é gravada integralmente. Jobs enviados mantêm seu destino.</p>
+</form></section>
   <section class="ops-panel"><h3>Volume durante a live</h3><p id="bot-policy">Controle provisório por intervalo, sem detecção automática de partidas.</p><p class="auto-small">A preferência de até 10 clipes por partida está preservada na área avançada. Como as partidas ainda não são delimitadas com confiança, o bot usa intervalos de tempo e continua após cada intervalo. A pontuação atual mede o sinal visual, sem identificar as melhores jogadas esportivas.</p>
     <details><summary>Preferências de volume</summary><form id="bot-preferences" class="auto-settings"><div class="auto-fields"><label>Intervalo (min)<input id="bot-window" type="number" min="5" max="120" value="30" required></label><label>Envios por intervalo<input id="bot-limit" type="number" min="1" max="10" value="10" required></label></div><button type="submit" class="auto-secondary">Salvar para a próxima live</button><p class="auto-small">Retomar a mesma transmissão preserva os intervalos e a cota já usados.</p></form></details>
   </section>

@@ -343,6 +343,8 @@ def _sample_render_processes(trees: list, metrics: dict):
     psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
 
     for tree in trees:
+        if tree is None:  # A runner can exist briefly before its process tree is attached.
+            continue
         for process in tree.processes:
             handle = kernel32.OpenProcess(0x0400 | 0x0010, False, process.pid)
             if not handle:

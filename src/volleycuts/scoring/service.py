@@ -9,6 +9,15 @@ from volleycuts.capture.rendering import RenderError
 LOGGER = logging.getLogger("volleycuts")
 SAFE_FAILURES = frozenset(
     {
+        "local_storage_unavailable",
+        "local_storage_permission_denied",
+        "local_storage_not_writable",
+        "local_storage_low_space",
+        "local_storage_limit_reached",
+        "local_storage_volume_changed",
+        "local_storage_invalid_directory",
+        "local_storage_changed",
+        "local_storage_buffer_overlap",
         "queue_full",
         "window_unavailable",
         "window_crosses_discontinuity",

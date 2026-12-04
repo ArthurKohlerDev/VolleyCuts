@@ -1,5 +1,19 @@
 # Registro de decisões
 
+## D27 — 09.6: destino independente e snapshots imutáveis (2026-12-03)
+
+Autorizada escolha de pasta de clipes pelo painel, sem migrar arquivos ou instalação ativa.
+Decisão: preservar os caminhos já presentes em clips, fazê-los governar render/recuperação
+e separar o orçamento local da configuração Twitch. Migração 13 persiste preferência,
+identificação de volume e reserva livre. Bloquear mudanças com jobs ativos e conferir
+preferência na transação do enqueue evita redirecionamento por corrida. Buffer separado,
+sondas exclusivas e limites protegem captura; HD ausente/trocado é erro, sem fallback.
+VALIDATING publicado pode esperar retorno do HD e ser adotado sem replay/apagar MP4.
+Um helper com diálogo Win32 clássico substitui Tk não utilizável nesta sessão, sem pacote
+novo, com prazo e cancelamento. Campo de caminho é alternativa no painel. Validação em
+outra letra usa mapeamento temporário; HD físico separado continua pendente.
+
+
 ## D26 — 09.5: atividade observada e destaque explicável (2026-12-03)
 
 Autorizado um classificador experimental ao vivo, sem modelos esportivos inventados.

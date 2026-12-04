@@ -15,6 +15,7 @@ from volleycuts.capture.sources import SyntheticSource
 from volleycuts.storage.capture import CaptureStore
 from volleycuts.storage.database import initialize_database
 from volleycuts.clips.winfiles import managed_directories
+from tests.fixtures.capture_metrics import physical_segment_bytes
 
 
 @pytest.mark.skipif(
@@ -286,13 +287,6 @@ def test_service_endures_ten_minutes_with_circular_retention(tmp_path):
             finally:
                 kernel.CloseHandle(handle)
 
-        def physical_bytes():
-            return sum(
-                path.stat().st_size
-                for path in root.glob("originals/*/segment-*.ts")
-                if path.is_file() and not path.is_symlink()
-            )
-
         runner = None
         started = asyncio.get_running_loop().time()
         capture_started = None
@@ -305,7 +299,7 @@ def test_service_endures_ten_minutes_with_circular_retention(tmp_path):
                 await asyncio.sleep(min(10, max(0, deadline - asyncio.get_running_loop().time())))
                 now = asyncio.get_running_loop().time()
                 summary = service.store.summary()
-                on_disk = await asyncio.to_thread(physical_bytes)
+                on_disk = await asyncio.to_thread(physical_segment_bytes, root)
                 peak_storage = max(peak_storage, on_disk)
                 if runner and runner.tree and runner.tree.processes:
                     measured = await asyncio.to_thread(

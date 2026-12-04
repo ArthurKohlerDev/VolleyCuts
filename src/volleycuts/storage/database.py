@@ -390,4 +390,30 @@ def initialize_database(data_dir: Path) -> Path:
                         "CREATE INDEX IF NOT EXISTS idx_highlight_review ON highlight_reviews(clip_id,reviewed_at)"
                     )
                     connection.execute("PRAGMA user_version=12")
+            version = 12
+        if version == 12:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute("PRAGMA user_version").fetchone()[0] == 12:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS local_clip_storage_config (
+                        id INTEGER PRIMARY KEY CHECK(id=1), directory TEXT NOT NULL DEFAULT '',
+                        storage_limit INTEGER NOT NULL DEFAULT 5368709120,
+                        min_free_bytes INTEGER NOT NULL DEFAULT 268435456,
+                        volume_serial TEXT, verified_at TEXT
+                    )""")
+                    connection.execute(
+                        "INSERT OR IGNORE INTO local_clip_storage_config(id) VALUES(1)"
+                    )
+                    columns = {
+                        r[1] for r in connection.execute("PRAGMA table_info(local_render_jobs)")
+                    }
+                    for name, definition in (
+                        ("volume_serial", "TEXT"),
+                        ("min_free_bytes", "INTEGER NOT NULL DEFAULT 0"),
+                    ):
+                        if name not in columns:
+                            connection.execute(
+                                f"ALTER TABLE local_render_jobs ADD COLUMN {name} {definition}"
+                            )
+                    connection.execute("PRAGMA user_version=13")
     return path

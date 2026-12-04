@@ -1,5 +1,14 @@
 # Arquitetura técnica proposta
 
+## Extensão 09.6 — armazenamento local por job
+
+LocalClipService tem preferência SQLite independente de clipes oficiais. Destino, limite,
+reserva livre e identidade do volume são capturados no envio. Renderer/recuperação usam
+o snapshot, e a Biblioteca mantém caminhos históricos. Alteração bloqueada com jobs
+ativos; unidade indisponível não causa fallback. Migração aditiva 13 e seletor Win32
+supervisionado: [MISSION_09_6.md](MISSION_09_6.md).
+
+
 ## Extensão 09.5 — relevância experimental durante a live
 
 ActivityAnalyzer reutiliza frames amostrados e PCM opcional sob a mesma reserva de

@@ -2,7 +2,16 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status desta branch: Missão 09.5 experimental em revisão, sobre a 09.4. Homologação humana e integração pendentes; não há merge das missões anteriores.**
+**Status desta branch: Missão 09.6 experimental em revisão, sobre a 09.5. Homologação humana e integração pendentes; não há merge das missões anteriores.**
+
+## Escolher o HD dos clipes
+
+Em **Meu bot → Armazenamento**, escolha uma pasta pelo Windows ou digite seu caminho
+e clique **Salvar destino**. Depois use **INICIAR BOT** normalmente. Novos MP4s locais
+ficam em `pasta-escolhida\originals`; o buffer é separado e os clipes anteriores não
+são movidos. Há espaço/limites no painel e erros sem fallback quando o HD falta. Espere
+os jobs terminarem para mudar. Essa preferência não altera clipes oficiais da Twitch.
+[Uso, persistência e validação 09.6](docs/MISSION_09_6.md).
 
 ## Seleção experimental durante a live
 
