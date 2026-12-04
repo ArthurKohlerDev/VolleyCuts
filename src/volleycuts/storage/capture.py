@@ -534,6 +534,43 @@ class CaptureStore:
             db.commit()
             return removed
 
+    def reserve_segment(self, identifier: int) -> dict:
+        """Pin exactly one decoded segment atomically with respect to retention."""
+        now = datetime.now(timezone.utc)
+        token = uuid4().hex
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM capture_reservations WHERE expires_at<=?", (now.isoformat(),))
+            row = db.execute(
+                """SELECT s.*,r.directory AS root_directory FROM capture_segments s
+                JOIN capture_roots r ON r.id=s.storage_root_id
+                WHERE s.id=? AND s.retention_state='ACTIVE' AND s.integrity='decoded'""",
+                (identifier,),
+            ).fetchone()
+            if not row:
+                raise CaptureStorageError("segment_expired")
+            if not row["timeline_group"] or not 0 < row["duration"] <= 6:
+                raise CaptureStorageError("segment_invalid")
+            count = db.execute("SELECT COUNT(*) FROM capture_reservations").fetchone()[0]
+            seconds = db.execute(
+                "SELECT COALESCE(SUM(s.duration),0) FROM capture_reservation_segments rs JOIN capture_segments s ON s.id=rs.segment_id"
+            ).fetchone()[0]
+            if count >= 8 or seconds + row["duration"] > 360:
+                raise CaptureStorageError("reservation_capacity")
+            db.execute(
+                "INSERT INTO capture_reservations VALUES(?,?,?,?,?,?)",
+                (
+                    token,
+                    now.isoformat(),
+                    (now + timedelta(minutes=10)).isoformat(),
+                    self.owner_pid,
+                    self.owner_instance_id,
+                    self.owner_process_started_at,
+                ),
+            )
+            db.execute("INSERT INTO capture_reservation_segments VALUES(?,?)", (token, identifier))
+        return {"token": token, "segments": [dict(row)]}
+
     def reserve_window(
         self, *, epoch: str, start: float, end: float, allow_partial_end: bool = False
     ) -> dict:

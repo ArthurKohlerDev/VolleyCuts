@@ -52,11 +52,11 @@ def test_database_initialization_is_idempotent(tmp_path):
     with sqlite3.connect(path) as db:
         db.execute("CREATE TABLE example (value TEXT)")
         db.execute("INSERT INTO example VALUES ('preserved')")
-        db.execute("PRAGMA user_version = 10")
+        db.execute("PRAGMA user_version = 11")
     assert initialize_database(path.parent) == path
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT value FROM example").fetchone() == ("preserved",)
-        assert db.execute("PRAGMA user_version").fetchone() == (10,)
+        assert db.execute("PRAGMA user_version").fetchone() == (11,)
 
 
 def test_api_startup_and_endpoints(tmp_path):

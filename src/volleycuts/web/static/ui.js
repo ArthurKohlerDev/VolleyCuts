@@ -9,6 +9,7 @@
       if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
       document.getElementById('page-' + link.dataset.page).hidden = !active;
     }
+    const advanced = selected.closest('details');if(advanced)advanced.open=true;
     document.getElementById('current-page').textContent = selected.textContent.trim();
   }
   window.addEventListener('hashchange', navigate); navigate();

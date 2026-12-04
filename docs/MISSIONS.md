@@ -1,5 +1,12 @@
 # Missões e critérios de aceite
 
+## Missão 09.4 — bot autônomo
+
+**Experimental, em revisão.** Um controle de ciclo de vida para monitoramento, captura,
+OCR e clipes locais, recuperação limitada e volume provisório por tempo durante a live.
+Não homologa partidas, qualidade esportiva nem instalação completa. Uso, investigação,
+testes e limites: [MISSION_09_4.md](MISSION_09_4.md). Sem merge das bases anteriores.
+
 As Missões 01–06 estão **em revisão**, em PRs encadeados. As Missões 02–06 foram iniciadas por autorização explícita antes dos merges anteriores; homologação humana e integração permanecem pendentes. A Missão 06 possui validação exclusivamente sintética; Just Volleyball não foi homologado. Antes de cada nova missão o mantenedor aprova o prompt específico e os critérios.
 
 A etapa H01/H01.1 acrescenta validação funcional real somente da autenticação Twitch e da recuperação da sessão em 0.6.0, conforme [HOMOLOGATION.md](HOMOLOGATION.md). Isso não homologa reconhecimento visual, monitoramento ou clipes. H02 e Missão 07 permanecem não iniciadas; revisão e integração dos PRs continuam pendentes.

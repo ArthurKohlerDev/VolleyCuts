@@ -33,6 +33,9 @@ from volleycuts.web.vision import vision_router
 from volleycuts.web.score_automation import score_automation_router
 from volleycuts.scoring.service import ScoreAutomationService
 from volleycuts.scoring.repository import AutomationRepository
+from volleycuts.storage.bot import BotRepository
+from volleycuts.core.bot import BotCoordinator
+from volleycuts.web.bot import bot_router
 
 
 class SafeFastAPI(FastAPI):
@@ -98,11 +101,20 @@ def create_app(
         AutomationRepository(config.data_dir / "volleycuts.sqlite3"),
     )
 
+    bot = BotCoordinator(
+        supervisor,
+        capture_service,
+        vision,
+        automation,
+        BotRepository(config.data_dir / "volleycuts.sqlite3"),
+    )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         try:
             configure_logging(config.log_dir, config.log_level)
             initialize_database(config.data_dir)
+            bot.repo.recover_startup()
             await session.start()
             await supervisor.start_app()
             await clip_manager.start()
@@ -110,6 +122,7 @@ def create_app(
             await local_clips.start()
             await vision.start_app()
             await automation.start()
+            await bot.start_app()
         except Exception:
             logging.getLogger("volleycuts.web").error("Database initialization failed")
             raise RuntimeError("Application startup failed") from None
@@ -119,18 +132,25 @@ def create_app(
         except Exception:
             raise RuntimeError("Application shutdown failed") from None
         finally:
-            try:
-                await automation.close()
-                await vision.close()
-                await local_clips.close()
-                await capture_service.close()
-                await clip_manager.close()
-                await supervisor.close()
-                await session.close()
-            except Exception:
+            failed = False
+            for service in (
+                bot,
+                automation,
+                vision,
+                local_clips,
+                capture_service,
+                clip_manager,
+                supervisor,
+                session,
+            ):
+                try:
+                    await service.close()
+                except Exception:
+                    failed = True
+                    logging.getLogger("volleycuts.web").error("Service shutdown failed")
+            logging.getLogger("volleycuts.web").info("Application stopped")
+            if failed:
                 raise RuntimeError("Application shutdown failed") from None
-            finally:
-                logging.getLogger("volleycuts.web").info("Application stopped")
 
     app = SafeFastAPI(title=config.name, version=config.version, lifespan=lifespan)
     app.state.monitor = supervisor
@@ -146,7 +166,9 @@ def create_app(
     app.state.vision = vision
     app.include_router(vision_router(vision))
     app.state.score_automation = automation
-    app.include_router(score_automation_router(automation))
+    app.state.bot = bot
+    app.include_router(bot_router(bot))
+    app.include_router(score_automation_router(automation, lambda: bot.requested))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
@@ -160,6 +182,7 @@ def create_app(
                 "/api/v1/capture/",
                 "/api/v1/vision/",
                 "/api/v1/score-automation/",
+                "/api/v1/bot/",
             )
         ):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
@@ -186,6 +209,25 @@ def create_app(
                     return JSONResponse(
                         status_code=403, content={"detail": "Requisição não autorizada"}
                     )
+        if (
+            bot.requested
+            and request.method not in {"GET", "HEAD"}
+            and path.startswith(
+                (
+                    "/api/v1/monitor/",
+                    "/api/v1/capture/",
+                    "/api/v1/vision/",
+                    "/api/v1/score-automation/",
+                )
+            )
+        ):
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "detail": "bot_owns_controls",
+                    "message": "Pare o bot antes de alterar os controles técnicos. A captura atual foi preservada.",
+                },
+            )
         response = await call_next(request)
         if path == "/" or path.startswith(
             (
@@ -196,6 +238,7 @@ def create_app(
                 "/api/v1/capture/",
                 "/api/v1/vision/",
                 "/api/v1/score-automation/",
+                "/api/v1/bot/",
             )
         ):
             response.headers["Cache-Control"] = "no-store"

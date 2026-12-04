@@ -46,6 +46,8 @@ const click=async id=>{assert(!get(id).disabled,id+' should be usable');get(id).
   state.state='LIMIT_REACHED';state.enabled=true;state.counters.reserved=10;await callbacks[0]();assert.match(get('auto-quota').textContent,/10 \/ 10/);assert.equal(get('auto-start').disabled,true);assert.equal(get('auto-stop').disabled,false);
   await click('auto-end');assert.equal(state.match.state,'CLOSED');assert.equal(state.enabled,false);
   get('auto-duration').value=45;get('auto-settings').handlers.input();await callbacks[0]();assert.equal(Number(get('auto-duration').value),45,'polling preserves edited fields');
+  state.match.scope_kind='LIVE_WINDOW';state.managed_by_bot=true;state.state='LIMIT_REACHED';await callbacks[0]();assert.match(get('auto-scope-kind').textContent,/INTERVALO/);assert.match(get('auto-state').textContent,/intervalo/);assert.equal(get('auto-begin').disabled,true);assert.equal(get('auto-save').disabled,true);assert.equal(get('auto-stop').disabled,true);
+  state.managed_by_bot=false;await callbacks[0]();
   failing=true;await callbacks[0]();assert.match(get('auto-state').textContent,/Sem conexão/);assert.equal(get('auto-start').disabled,true);assert.equal(get('auto-stop').disabled,false);
   assert(calls.every(c=>c.path.startsWith('/api/v1/score-automation/')),'controls never start or stop capture');
   console.log('Automation UI: explicit controls, matches, experimental consent, quota, counters, library link and offline state passed');

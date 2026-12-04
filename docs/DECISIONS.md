@@ -1,5 +1,20 @@
 # Registro de decisões
 
+## D25 — 09.4: bot, intervalos provisórios e recuperação limitada (2026-12-03)
+
+O mantenedor autorizou um único controle para toda a live, sem partidas manuais no fluxo
+normal. Não há sinal homologado de início/fim de partida; um reset OCR não basta. A decisão
+provisória é controlar volume por intervalos configuráveis (10 envios/30 min por padrão),
+identificados assim no painel, preservando a preferência manual da 09.3 na área avançada.
+Intervalos e identidade Twitch persistem; reconexão/restart não renovam uma cota antiga.
+
+O coordenador reutiliza todos os workers existentes, respeita consentimento/perfil salvo e
+aguarda buffer suficiente. Falhas transitórias são diferenciadas; OCR tem recuperação
+supervisionada e limitada, sem parar a captura. A reserva visual passa de intervalo para ID
+atômico, corrigindo ambiguidade com PTS sobrepostos e a corrida de expiração com retenção.
+Não se declara a causa exata da live histórica sem evidência real. Não há gravação integral,
+detector esportivo novo, dependência nova nem publicação automática.
+
 ## D24 — 09.3: partidas manuais e cota persistente (2026-12-03)
 
 O mantenedor autorizou controles pelo painel e até dez clipes por partida. Como não

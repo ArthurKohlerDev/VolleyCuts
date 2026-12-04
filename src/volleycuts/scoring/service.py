@@ -202,12 +202,18 @@ class ScoreAutomationService:
                 persisted_cursor = await asyncio.to_thread(self.repo.cursor)
                 if persisted_cursor > cursor:
                     cursor = persisted_cursor
+                match = await asyncio.to_thread(self.repo.match)
+                before = (
+                    match["duration"] - min(5.0, match["duration"] / 6)
+                    if match
+                    else config["before_seconds"]
+                )
                 rows = await asyncio.to_thread(self.repo.events_after, cursor)
                 for row in rows:
                     candidate_id = await asyncio.to_thread(
                         self.repo.ingest_event,
                         row,
-                        min(config["group_window_seconds"], config["before_seconds"]),
+                        min(config["group_window_seconds"], before),
                     )
                     cursor = (row["created_at"], row["event_id"])
                     if candidate_id:
