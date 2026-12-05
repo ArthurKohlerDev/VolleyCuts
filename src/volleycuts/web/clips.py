@@ -60,7 +60,12 @@ def router_for_clips(manager):
                 if row.get("vod_metadata"):
                     value = json.loads(row.pop("vod_metadata"))
                     row["vod"] = value
-                    row["automation"] = {**value, "match_label": "VOD local autorizada"}
+                    row["automation"] = {
+                        **value,
+                        "match_label": "VOD Twitch"
+                        if row["origin"] == "VOD_TWITCH"
+                        else "VOD local autorizada",
+                    }
         return result
 
     @router.get("/api/v1/clips/config")

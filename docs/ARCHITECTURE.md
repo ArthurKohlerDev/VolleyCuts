@@ -1,5 +1,14 @@
 # Arquitetura técnica proposta
 
+## Complemento 09.7.1 — origem Twitch em duas fases
+
+Worker separado usa Streamlink 8.6.3 e transporte TLS com IP público fixado. Manifestos,
+URLs e tokens de reprodução permanecem no worker. O coordenador percorre todos os
+segmentos, reutilizando visão/ranking 09.7, e persiste tempos/hashes na migração 15.
+Após EOF, recupera somente as janelas selecionadas, verifica identidade e bytes,
+normaliza sem recodificar e usa clips.vod/Biblioteca/destino 09.6. MP4 local e LIVE
+permanecem independentes. [Contratos e prova real](MISSION_09_7_1.md).
+
 ## Extensão 09.7 — análise global de gravação local
 
 VodService lê MP4 autorizado em blocos limitados, reutiliza OCR/VisualDetector/atividade

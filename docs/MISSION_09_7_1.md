@@ -1,0 +1,196 @@
+# Complemento 09.7.1 — acesso direto à VOD pública
+
+Versão 0.6.0 experimental. **Em validação; PR #16 em rascunho, sem merge.**
+Continuação na branch `mission/09.7-vod-highlights`, sobre `9241e58`. O PR estava aberto
+em rascunho e a CI desse commit estava aprovada antes deste complemento. A instalação
+em uso, credenciais, bancos e MP4s anteriores não foram utilizados ou modificados.
+
+## Prova técnica antes da integração
+
+O operador indicou e autorizou expressamente uma VOD pública própria nesta conversa.
+O link, imagens, perfil de calibração, relatórios completos e MP4s reais ficam somente
+em `.tmp/mission-09.7.1/`, ignorados pelo Git. Este relatório omite canal e ID reais.
+
+Usado Streamlink **8.6.3**, já fixado no projeto. O caminho de VOD da versão instalada
+obtém acesso público sem executar o fluxo de client-integrity usado pelo LIVE. Foram
+usados o adaptador Twitch e o parser HLS existentes, com transporte restrito próprio.
+Nenhum cookie de navegador, token OAuth da instalação ou login real foi lido.
+
+Descoberta: **21.297,059 s (aproximadamente 5h55), 2.130 segmentos, 720p60** e zero
+descontinuidades declaradas. Foram recuperadas janelas de cinco segundos no início,
+meio e fim, descartados os temporários e obtido novamente o manifesto. A segunda
+recuperação produziu exatamente os mesmos hashes SHA-256 dos segmentos.
+
+O primeiro teste revelou que seek direto em TS concatenado não produzia duração
+confiável no meio da gravação. Isso foi tratado como falha da prova. A correção é
+normalizar **somente a janela** para MP4 com stream copy antes de usar clips.vod.
+A normalização mantém o mesmo deslocamento em áudio e vídeo; não recodifica a VOD.
+
+Reteste real aprovado:
+
+| Janela global | Primeiro segmento | Origem PTS de vídeo | MP4 validado |
+|---|---:|---:|---:|
+| 2,000–7,000 s | 0 | 62,021 s | 5,000 s |
+| 10.649,7795–10.654,7795 s | 1.064 | 62,021 s | 5,000 s |
+| 21.287,809–21.292,809 s | 2.128 | 62,021 s | 5,000 s |
+
+Variação da origem: aproximadamente `6,4e-13 s`, erro de ponto flutuante. Três MP4s
+H.264/AAC passaram por probe, estrutura, duração, limites A/V e decodificação completa.
+Foram 14 requisições e 55.207.228 bytes recebidos, incluindo descoberta e recuperação
+repetida. Isso comprova acesso e correspondência temporal **nessa VOD**, não homologação
+geral de todos os formatos Twitch. Só depois dessa prova foi iniciada a integração.
+
+## Operação pelo painel
+
+1. Usar instalação de homologação separada, com as dependências opcionais já previstas
+   no projeto, conta Twitch conectada, perfil OCR salvo e destino da 09.6 configurado.
+2. Parar o modo LIVE e aguardar os cortes pendentes.
+3. Em **Analisar VOD**, colar `https://www.twitch.tv/videos/ID`, confirmar a autorização,
+   escolher perfil, quantidade 1–20 (padrão 10) e duração 5–60 s (padrão 30).
+4. Clicar **ANALISAR VOD**. A API verifica metadados oficiais e proprietário pela conta
+   conectada. O worker verifica separadamente se a mídia pública está acessível.
+5. Acompanhar título/duração, progresso, momentos, aprovados, selecionados e MP4s.
+   A seleção ocorre somente depois de analisar toda a gravação.
+6. Revisar os clipes com origem **VOD Twitch**, ID e início na gravação na Biblioteca.
+   Reprodução, download, aprovação e rejeição usam os serviços existentes.
+
+MP4 local mantém seu botão e fluxo. CANCELAR ANÁLISE atende ambas as origens.
+Repetir a mesma VOD/configuração retorna o job anterior. A opção de nova análise
+intencional gera outro job e outros IDs, preservando os arquivos já finalizados.
+
+## Acesso e segurança das requisições
+
+Metadados de produção: Helix Get Videos pelo AuthSession existente, sem transferência
+das credenciais para o worker. Mídia: mecanismo de reprodução pública do adaptador
+Streamlink; ele usa interfaces do player que não constituem uma API oficial estável.
+A versão é conferida e mudanças incompatíveis falham explicitamente.
+
+O worker é um processo próprio sob ProcessTree. URLs temporárias e tokens de reprodução
+ficam apenas em sua memória; o protocolo devolve índices, tempos, hashes e contagens.
+Sua saída de diagnóstico é descartada e seus logs são desabilitados. Não escreve
+credenciais ou URLs no SQLite, nos relatórios públicos ou nos argumentos de FFmpeg.
+
+- HTTPS, porta 443, sem userinfo/fragmentos, sem proxy de ambiente ou headers de cookies
+  e autorização. Certificado e SNI continuam sendo verificados pelo hostname original.
+- TCP conecta a IP público previamente resolvido e fixado, evitando uma segunda resolução
+  durante a conexão. Respostas DNS com endereço interno/local são recusadas.
+- Somente os endpoints fixos de acesso Twitch e o manifesto do ID solicitado são permitidos.
+  URLs CDN precisam vir desse manifesto, usar domínios Twitch/CloudFront compatíveis e
+  ser registradas individualmente. Segmentos ficam na mesma origem/diretório da variante.
+- Redirecionamentos são recusados. Manifestos abertos, sequência inicial incompleta,
+  chaves de criptografia, fMP4/MAP, byte ranges e áudio externo são recusados.
+- ID da VOD no acesso deve coincidir. Restrições de assinante ou acesso negado encerram
+  a tarefa; não se muda URL de segmentos silenciados nem se desabilita proteção/anúncios.
+- Rede: até duas tentativas por segmento, prazos de conexão/leitura e 45 s por comando
+  do worker; 50.000 requisições e 64 GiB recebidos por tarefa. Sem loop de reconexão.
+
+## Duas fases e disponibilidade dos trechos
+
+**A — análise:** manifesto fechado, qualidade H.264/AAC até 720p, duração até 12 h,
+22.000 segmentos e 256 grupos de continuidade. Downloads de até 32 MiB por segmento,
+com apenas um próximo segmento em espera. Um decoder sequencial lê desde o início
+do segmento, sem seek em TS, e entrega um frame por vez a 3 FPS, até 960×540.
+
+OCRProcess, VisualDetector, ActivityAnalyzer, highlights-1, posicionamento e ranking
+global da 09.7 são reutilizados. O cache OCR tem até 128 resultados e só reutiliza uma
+observação quando **todos os pixels de todas as regiões OCR são idênticos**. Alterações
+fora do placar continuam sendo avaliadas pelo ActivityAnalyzer a cada frame. Confiança
+não é aumentada, valores ausentes não são inventados e o limiar de seleção continua 60.
+
+Para cada segmento são persistidos hash, intervalo global, grupo e PTS medidos, sem URL.
+Origens PTS são conferidas dentro de cada grupo; mudanças incompatíveis de formato,
+duração, lacunas nos pacotes ou tempos A/V interrompem o processamento. Mudanças de
+grupo reiniciam o contexto visual e as janelas ficam limitadas ao grupo correspondente.
+
+**B — renderização:** após EOF, ordenar todos os candidatos, eliminar sobreposições e
+selecionar até N. Obter novamente o manifesto e conferir sua identidade. Recuperar
+somente os segmentos que cobrem cada janela selecionada; seus hashes precisam ser os
+mesmos registrados na fase A. Normalizar a janela com stream copy e chamar clips.vod
+para o MP4 final. Verificar novamente duração, codecs, estrutura, decodificação e A/V.
+
+Manifestações de acesso/identidade são renovadas também a cada 100 segmentos. O arquivo
+integral da VOD não é criado. A migração aditiva **15** acrescenta o registro de evidências
+`vod_source_segments`; os candidatos e clips da 09.7 continuam nas mesmas tabelas.
+
+## Recursos, cancelamento e recuperação
+
+Uma tarefa por instância de dados, uma renderização; controles LIVE e alteração de
+armazenamento permanecem bloqueados enquanto há VOD ativa. O início remoto verifica
+ocupação antes de consultar a Twitch. Nenhum motor ou buffer de LIVE foi modificado.
+
+Temporários em `data_dir/vod_temp/ID-do-job`, separados do buffer: na análise, dois slots
+de até 32 MiB; na renderização, um TS e um MP4 normalizado de até 128 MiB cada. Reserva
+inicial de 512 MiB livres no disco temporário. Há um frame RGB por vez em Python, cache
+OCR limitado, decoder/filtro com um thread e encoder final com dois threads.
+
+Cancelamento fecha decoder, OCR e worker de rede antes de remover os nomes temporários
+exatos do job. Reinício marca tarefa interrompida e limpa somente esses arquivos em
+diretórios de jobs registrados. Arquivos estranhos não são apagados. Publicações finais
+são preservadas e podem ser adotadas pela recuperação da 09.7. Não há retomada automática
+do scan após encerrar o processo; uma nova análise exige ação explícita.
+
+O destino definitivo conserva quota, reserva livre e identidade do volume da 09.6.
+MP4 final usa publicação sem sobrescrita. Troca/ausência de HD não redireciona a saída.
+
+## Testes e evidências
+
+Comandos locais, Python 3.12, dependências existentes e ferramentas/modelo fixados:
+
+```text
+python -B scripts/probe_twitch_vod.py --url LINK_AUTORIZADO --consent --tools PASTA_FFMPEG --report NOVO_RELATORIO
+python -B -m pytest -q -p no:cacheprovider tests/unit tests/integration/test_monitor.py tests/integration/test_clips.py tests/integration/test_capture_http.py tests/integration/test_vision_http.py
+python -B -m pytest -q -p no:cacheprovider tests/unit/test_twitch_vod_access.py tests/integration/test_twitch_vod_pipeline.py tests/integration/test_vod_native.py
+python -B -m ruff check --no-cache .
+python -B -m ruff format --check .
+python -B scripts/check_javascript.py
+```
+
+**437 testes de regressão local aprovados em 91,64 s.** **44 testes no lote final de
+mídia aprovados em 115,22 s**, incluindo os dois casos ID3/lacuna A/V. O lote nativo
+anterior passou em 42 casos/57,41 s. Há sobreposição entre lotes; não somar os totais.
+Há um aviso Starlette/AnyIO preexistente. Testes automáticos usam transporte de fixture;
+nenhuma consulta à VOD real ocorre automaticamente na CI.
+
+Cobertura nova: SSRF/host/origem/diretório, DNS interno, IP fixado com TLS original,
+cookies/credenciais/proxy, redirecionamento, limites, tentativas de rede, criptografia,
+arquivo incompleto, sequência, descontinuidade, identidade/assinatura de acesso, hash
+divergente, cache OCR exato e limitado, cancelamento e limpeza. HLS sintético real passa
+por análise completa, classificação, recuperação, normalização, MP4 e Biblioteca.
+Um marcador de cor/áudio verifica recorte cruzando segmentos com PTS não zero.
+O caminho MP4 local da 09.7 foi reexecutado com FFmpeg/OCR reais e passou.
+
+Navegador, instalação separada e HLS sintético de 120 s: link → ANALISAR VOD → leitura
+integral → 8 candidatos/2 aprovados/2 selecionados → 2 MP4s de 30 s na Biblioteca.
+O player exibiu 640×360, duração 30 s, `readyState=4`, sem erro e avanço de 3,157 s.
+Botões Twitch/local ficaram bloqueados durante a tarefa e disponíveis ao finalizar.
+Origem, ID e início da gravação apareceram nos detalhes. Servidor e aba encerrados.
+
+O ensaio real de cancelamento inicialmente falhou antes do primeiro segmento:
+a verificação adicional de lacunas pressupunha duração em pacotes ID3 da Twitch.
+Corrigido para examinar apenas áudio/vídeo e coberto por teste de ID3 sem duração
+e rejeição de lacuna A/V. Reteste com worker público real: um segmento/10 s analisados,
+cancelamento em **0,047 s**, estado CANCELED, zero clipes e diretório temporário removido.
+
+### VOD real autorizada — andamento
+
+Prova temporal aprovada antes da integração. A execução integral de aproximadamente
+seis horas de mídia está em andamento em ambiente isolado, escolhendo até dez clipes
+de 30 s. O perfil OCR foi calibrado em frame autorizado, sem ler o banco da instalação.
+O operador forneceu autorização para esta gravação; OAuth/Helix reais não foram
+exercitados nessa execução técnica. A rota do painel mantém a checagem Helix de canal
+e é testada com autenticação de fixture separadamente, sem representar isso como OAuth real.
+
+Resultados finais de análise, ranking, MP4s, integridade e reprodução serão registrados
+após EOF. **Esta entrega ainda não declara o critério integral aprovado.**
+
+## Referências e limitações
+
+- [Twitch Get Videos](https://dev.twitch.tv/docs/api/videos/).
+- [Streamlink 8.6.3 Twitch](https://streamlink.github.io/cli/plugins/twitch.html).
+- [Código do adaptador Twitch fixado](https://github.com/streamlink/streamlink/blob/8.6.3/src/streamlink/plugins/twitch.py).
+- [Parser/stream HLS](https://streamlink.github.io/api/stream.html).
+
+Suporte inicial a arquivo público, finalizado, H.264/AAC em TS e formato estável. Não
+homologa VFR, outros codecs/arranjos HLS, mídia restrita, desconexão física do HD ou
+qualidade esportiva. O modelo continua experimental; avaliação em amostra anotada,
+revisão humana e integração permanecem pendentes.

@@ -1,5 +1,24 @@
 # Registro de decisões
 
+## D29 — 09.7.1: origem pública, manifesto e PTS verificáveis (2026-12-04)
+
+O operador autorizou uma VOD pública específica para a prova. A versão Streamlink
+fixada possui caminho de VOD independente do client-integrity de LIVE. A prova confirmou
+acesso e recuperação dos mesmos segmentos no início/meio/fim, com origem PTS constante.
+Seek direto em TS falhou; normalizar somente a janela para MP4 com stream copy resolveu
+o recorte e preservou A/V. Isso substitui o bloqueio de acesso da D28 para o formato
+público TS/H.264/AAC comprovado, sem usar cookies, credenciais ou mídia restrita.
+
+Decisão: manter acesso de rede em worker supervisionado, destinos registrados a partir
+do manifesto, DNS público/IP fixado com certificado original, sem redirecionamentos.
+Analisar segmentos sequencialmente, descartar temporários e guardar apenas hash/tempos;
+recuperar janelas depois do ranking global e conferir o mesmo conteúdo antes do renderer.
+Migração aditiva 15, cache de OCR somente para pixels idênticos e um próximo segmento
+limitado em espera. Nenhuma dependência nova; Requests/urllib3 já estão no lock do
+Streamlink. Produção verifica proprietário via Helix; prova técnica real usa autorização
+explícita do operador e acesso público, sem alegar validação OAuth real. Evidências e
+estado da análise integral em MISSION_09_7_1.md. PR permanece em rascunho.
+
 ## D28 — 09.7: ranking global local e acesso Twitch explícito (2026-12-04)
 
 A missão autoriza importação local quando o acesso direto não puder ser oferecido com

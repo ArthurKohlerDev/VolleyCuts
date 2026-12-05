@@ -8,6 +8,18 @@
     vod_unavailable:'VOD excluída, expirada, indisponível ou sem permissão.',
     vod_owner_mismatch:'A VOD não pertence à conta Twitch conectada. Use um MP4 autorizado.',
     vod_metadata_unavailable:'Não foi possível consultar os metadados. Verifique a autorização e a rede e tente novamente.',
+    vod_segment_changed:'O conteúdo recuperado mudou em relação à análise. O trecho não foi publicado.',
+    vod_incomplete_archive:'A gravação está incompleta ou ainda em andamento. Aguarde a finalização.',
+    vod_protected_or_unsupported:'A mídia possui proteção ou um formato não suportado. Use o MP4 local autorizado.',
+    vod_quality_unavailable:'Não há qualidade pública compatível disponível nesta gravação.',
+    vod_temporary_limit:'O trecho excedeu o limite de armazenamento temporário.',
+    vod_packet_gap:'Foi detectada uma lacuna nos tempos da mídia. O trecho não foi publicado.',
+    vod_rate_limited:'A Twitch limitou as requisições. Aguarde antes de iniciar outra análise.',
+    vod_access_denied:'A Twitch recusou o acesso público. Vídeos restritos não são acessados.',
+    vod_network_unavailable:'Falha de rede após tentativas limitadas. A tarefa foi encerrada; clipes finalizados foram preservados.',
+    vod_timeline_drift:'Os tempos da mídia não correspondem ao manifesto. Análise interrompida para evitar cortes incorretos.',
+    vod_identity_changed:'A gravação mudou durante o processamento. Nenhum trecho divergente foi publicado.',
+    vod_dependencies_missing:'Instale as ferramentas de captura já previstas no projeto para analisar Twitch.',
     direct_vod_unavailable:'Metadados consultados. A análise direta do link ainda está indisponível; importe um MP4 autorizado.',
     live_or_vod_busy:'Pare o modo LIVE e aguarde a fila de cortes antes de iniciar a análise.',
     vod_resource_busy:'Uma análise VOD está em execução. Cancele ou aguarde para usar o modo LIVE ou alterar o armazenamento.',
@@ -37,11 +49,11 @@
   async function refresh() {
     try {
       const data=await api('status'),j=data.job;
-      el('vod-start').disabled=data.active;el('vod-cancel').disabled=!data.active;
-      if(j){el('vod-state').textContent=(states[j.state]||j.state)+(j.duration?' · '+Math.round(j.duration)+' s':'');el('vod-progress').value=j.progress;el('vod-counts').textContent=`${j.detected} momentos · ${j.approved} aprovados · ${j.selected} selecionados · ${j.generated} MP4s`;el('vod-job-feedback').textContent=messages[j.error||j.limitation]||(j.error?'Falha na análise. Confira o arquivo, perfil e armazenamento.':'');}
+      el('vod-start').disabled=data.active;el('vod-analyze').disabled=data.active;el('vod-cancel').disabled=!data.active;
+      if(j){if(j.origin==='VOD_TWITCH')el('vod-metadata').textContent=j.title+' · VOD '+j.vod_id+(j.duration?' · '+Math.round(j.duration)+' s':'');el('vod-state').textContent=(states[j.state]||j.state)+(j.duration?' · '+Math.round(j.duration)+' s':'');el('vod-progress').value=j.progress;el('vod-counts').textContent=`${j.detected} momentos · ${j.approved} aprovados · ${j.selected} selecionados · ${j.generated} MP4s`;el('vod-job-feedback').textContent=messages[j.error||j.limitation]||(j.error?'Falha na análise. Confira o arquivo, perfil e armazenamento.':'');}
     }catch{el('vod-feedback').textContent='Sem comunicação com o aplicativo.';}
   }
-  el('vod-analyze').addEventListener('click',()=>action(async()=>{const d=await api('metadata',{url:el('vod-url').value,consent:el('vod-consent').checked});el('vod-metadata').textContent=d.title+' · '+d.duration+' s · '+messages.direct_vod_unavailable;}));
+  el('vod-analyze').addEventListener('click',()=>action(async()=>{await api('twitch/start',{url:el('vod-url').value,profile_id:el('vod-profile').value,limit:Number(el('vod-limit').value),duration:Number(el('vod-duration').value),consent:el('vod-consent').checked,repeat:el('vod-repeat').checked});await refresh();}));
   el('vod-pick').addEventListener('click',()=>action(async()=>{const d=await api('pick-file',{});if(d.source)el('vod-file').value=d.source;}));
   el('vod-start').addEventListener('click',()=>action(async()=>{await api('start',{source:el('vod-file').value,profile_id:el('vod-profile').value,limit:Number(el('vod-limit').value),duration:Number(el('vod-duration').value),consent:el('vod-consent').checked,repeat:el('vod-repeat').checked});await refresh();}));
   el('vod-cancel').addEventListener('click',()=>action(async()=>{await api('cancel',{});await refresh();}));

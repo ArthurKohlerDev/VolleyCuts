@@ -2,7 +2,7 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status desta branch: Missão 09.7 experimental em revisão, sobre a 09.6. Homologação humana e integração pendentes; sem merge. Acesso direto à mídia Twitch ainda indisponível.**
+**Status desta branch: complemento 09.7.1 experimental em validação no PR #16, sobre a 09.6. Sem merge ou alteração da instalação em uso.**
 
 ## Analisar uma gravação pelo painel
 
@@ -12,10 +12,13 @@ percorre toda a mídia antes de ordenar os candidatos, eliminar sobreposições 
 os MP4s no destino da 09.6. Progresso, comparação e cancelamento ficam no painel;
 reprodução, download e revisão ficam na Biblioteca. Pare o modo LIVE para analisar.
 
-O link Twitch aceita consulta oficial de metadados do próprio canal; **a análise direta
-do link não está implementada**. O painel informa essa limitação e oferece a importação
-local autorizada, sem apresentar a consulta como download. Não há cópia permanente da
-gravação, partidas manuais ou clipes fabricados para preencher a quantidade.
+Para uma VOD pública do canal conectado, cole o link, escolha as mesmas preferências e
+clique **ANALISAR VOD**. O acesso usa os mecanismos públicos do Streamlink, em processo
+isolado, com checagem de identidade/PTS/hashes e recuperação somente das janelas finais.
+Vídeos privados/restritos/protegidos são recusados. A prova temporal real passou; a
+análise integral autorizada está em validação. Não há cópia permanente da gravação,
+partidas manuais ou clipes fabricados para preencher a quantidade.
+[Estado e evidências do acesso direto 09.7.1](docs/MISSION_09_7_1.md).
 [Uso, impedimento técnico, testes e MP4s de evidência](docs/MISSION_09_7.md).
 
 ## Escolher o HD dos clipes

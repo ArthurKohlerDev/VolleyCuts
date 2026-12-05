@@ -110,7 +110,7 @@ def test_official_metadata_is_not_a_media_capability():
         ),
     )
     result = asyncio.run(metadata(session, "https://twitch.tv/videos/12", True))
-    assert result["duration"] == 3723 and result["direct_access"] is False
+    assert result["duration"] == 3723 and result["direct_access"] is True
     assert "secret" not in json.dumps(result)
     session.get_authenticated.assert_awaited_once_with("/helix/videos", params={"id": "12"})
 

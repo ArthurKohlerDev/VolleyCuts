@@ -289,7 +289,7 @@ def test_migration_preserves_v9_settings_candidates_and_existing_clip_records(tm
     initialize_database(tmp_path)
     initialize_database(tmp_path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (14,)
+        assert db.execute("PRAGMA user_version").fetchone() == (15,)
         assert db.execute(
             "SELECT enabled,threshold,experimental,clip_limit FROM score_automation_config"
         ).fetchone() == (1, 40, 1, 10)

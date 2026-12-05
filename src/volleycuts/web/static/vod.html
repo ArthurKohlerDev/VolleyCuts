@@ -6,12 +6,10 @@
 <label><input id="vod-consent" type="checkbox"> Tenho autorização para analisar esta mídia.</label>
 <button id="vod-analyze" type="button">ANALISAR VOD</button>
 <p id="vod-metadata" role="status"></p>
-<p>O acesso direto à mídia Twitch está indisponível nesta versão. A consulta do link verifica metadados e canal; use um MP4 local autorizado para analisar e gerar clipes. Nenhum download remoto será iniciado.</p>
+<p>Use uma gravação pública do canal conectado. Vídeos privados, restritos ou protegidos não são acessados. A gravação é processada em partes e não fica salva integralmente.</p>
 </section>
 <section class="ops-panel">
-<h3>Importar MP4 local autorizado</h3>
-<label for="vod-file">Arquivo MP4</label><input id="vod-file" type="text" maxlength="1000" placeholder="C:\Vídeos\gravacao.mp4" autocomplete="off">
-<button id="vod-pick" type="button" class="auto-secondary">Escolher MP4 no Windows</button>
+<h3>Preferências para Twitch e MP4</h3>
 <div class="auto-fields">
 <label>Quantidade máxima de clipes<input id="vod-limit" type="number" min="1" max="20" value="10" required></label>
 <label>Duração dos clipes (s)<input id="vod-duration" type="number" min="5" max="60" value="30" required></label>
@@ -19,8 +17,14 @@
 </div>
 <p id="vod-destination">Destino: consultando armazenamento da 09.6…</p>
 <label><input id="vod-repeat" type="checkbox"> Fazer nova análise intencional, preservando os MP4s existentes.</label>
-<div class="auto-actions"><button id="vod-start" type="button">ANALISAR MP4 AUTORIZADO</button><button id="vod-cancel" type="button" class="auto-secondary" disabled>CANCELAR ANÁLISE</button></div>
-<p>Encerre o modo LIVE antes de analisar. Até 12 horas por arquivo, uma tarefa e uma renderização por vez. O arquivo é lido em blocos, sem criar cópia da gravação. Áudio não participa da classificação nesta versão.</p>
+<button id="vod-cancel" type="button" class="auto-secondary" disabled>CANCELAR ANÁLISE</button>
+<p>Encerre o modo LIVE antes de analisar. Até 12 horas por gravação. Áudio não participa da classificação nesta versão.</p>
+</section>
+<section class="ops-panel">
+<h3>Importar MP4 local autorizado</h3>
+<label for="vod-file">Arquivo MP4</label><input id="vod-file" type="text" maxlength="1000" autocomplete="off">
+<button id="vod-pick" type="button" class="auto-secondary">Escolher MP4 no Windows</button>
+<button id="vod-start" type="button">ANALISAR MP4 AUTORIZADO</button>
 </section>
 <section class="ops-panel" aria-live="polite">
 <h3 id="vod-state">Aguardando mídia</h3><progress id="vod-progress" max="100" value="0" aria-label="Progresso da análise"></progress>

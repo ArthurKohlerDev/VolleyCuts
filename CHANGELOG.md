@@ -14,6 +14,16 @@
 
 # Changelog
 
+## Não lançado — Complemento 09.7.1 (em validação)
+
+- Acesso direto a VOD pública autorizada via Streamlink fixado, transporte restrito com
+  IP público fixado/TLS, worker isolado e URLs efêmeras somente em memória.
+- Análise sequencial completa em segmentos e ranking 09.7 reutilizado; recuperação das
+  janelas por identidade/hashes, normalização temporária com codecs preservados e MP4s
+  na Biblioteca com origem VOD Twitch. Migração aditiva 15.
+- Limites de rede/disco/processos, cancelamento e recuperação de temporários próprios;
+  caminho MP4 local preservado. Prova temporal real aprovada; teste integral em andamento.
+
 ## Não lançado — Missão 09.7 (experimental)
 
 - Painel de análise global de MP4 local autorizado: OCR, ActivityAnalyzer e highlights-1,

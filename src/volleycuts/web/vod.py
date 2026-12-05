@@ -30,6 +30,13 @@ class StartInput(InputModel):
     repeat: bool = False
 
 
+class TwitchStartInput(MetadataInput):
+    profile_id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,47}$")
+    limit: int = Field(default=10, ge=1, le=20, strict=True)
+    duration: float = Field(default=30, ge=5, le=60)
+    repeat: bool = False
+
+
 def vod_router(service, session):
     router = APIRouter(prefix="/api/v1/vod")
     picker_lock = asyncio.Lock()
@@ -64,6 +71,19 @@ def vod_router(service, session):
                 status_code=409,
                 content={"detail": category if category in MESSAGES else "vod_start_failed"},
             )
+        except Exception:
+            return JSONResponse(status_code=400, content={"detail": "vod_start_failed"})
+
+    @router.post("/twitch/start", status_code=202)
+    async def start_twitch(body: TwitchStartInput):
+        try:
+            if service.active or service.busy():
+                raise AnalysisError("live_or_vod_busy")
+            details = await metadata(session, body.url, body.consent)
+            options = body.model_dump(exclude={"url"})
+            return await service.start_remote(details=details, **options)
+        except (AnalysisError, LocalStorageError) as error:
+            return JSONResponse(status_code=409, content={"detail": str(error)})
         except Exception:
             return JSONResponse(status_code=400, content={"detail": "vod_start_failed"})
 

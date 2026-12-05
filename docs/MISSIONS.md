@@ -1,5 +1,13 @@
 # Missões e critérios de aceite
 
+## Complemento 09.7.1 — acesso direto à VOD pública
+
+**Em validação; PR #16 em rascunho, sem homologação ou integração.** Prova técnica real
+de acesso e recuperação temporal aprovada antes da integração. Adaptador em duas fases,
+controles de requisição e recursos, renderer/ranking/Biblioteca/armazenamento reutilizados.
+Teste integral da VOD autorizada em andamento; aceite do critério depende desse resultado.
+[Relatório e limites](MISSION_09_7_1.md).
+
 ## Missão 09.7 — análise global de gravações
 
 **Em revisão; sem homologação ou integração.** Alternativa de MP4 local autorizado

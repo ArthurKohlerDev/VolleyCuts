@@ -22,7 +22,7 @@ CLIPS_UI = """<div class="clip-library" id="clip-library">
       <input id="clip-search" name="search" type="search" maxlength="140" autocomplete="off" placeholder="Buscar título">
     </label>
     <label class="clip-filter"><span class="clip-sr-only">Origem</span>
-      <select id="clip-source" name="source" aria-label="Origem"><option value="">Origem: todas</option><option value="LOCAL_CAPTURE">Corte local</option><option value="VOD_LOCAL">VOD local autorizada</option><option value="TWITCH_OFFICIAL">Oficial Twitch</option></select>
+      <select id="clip-source" name="source" aria-label="Origem"><option value="">Origem: todas</option><option value="LOCAL_CAPTURE">Corte local</option><option value="VOD_TWITCH">VOD Twitch</option><option value="VOD_LOCAL">VOD local autorizada</option><option value="TWITCH_OFFICIAL">Oficial Twitch</option></select>
     </label>
     <label class="clip-filter"><span class="clip-sr-only">Processamento</span>
       <select id="clip-state" name="state" aria-label="Processamento"><option value="">Processamento: todos</option></select>

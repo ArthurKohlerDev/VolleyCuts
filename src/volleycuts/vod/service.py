@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import importlib.metadata
 import json
 import math
 import os
@@ -97,10 +98,19 @@ class VodService:
                 "highlights",
             }
             job = {k: v for k, v in job.items() if k not in hidden}
-        return {"active": self.active, "job": job, "direct_access": False}
+        try:
+            direct = importlib.metadata.version("streamlink") == "8.6.3"
+        except importlib.metadata.PackageNotFoundError:
+            direct = False
+        return {"active": self.active, "job": job, "direct_access": direct}
 
     async def start_app(self):
         self.repo.recover_jobs()
+        from volleycuts.vod.remote import cleanup_cache
+
+        for previous in self.repo.history_jobs():
+            if previous.get("origin") == "VOD_TWITCH":
+                cleanup_cache((self.local.data_dir / "vod_temp" / previous["id"]).absolute())
         if self.busy():
             # Published-file validation waits for an idle startup; LIVE has priority.
             return
@@ -220,6 +230,102 @@ class VodService:
                 if opened:
                     opened.close()
 
+    async def start_remote(
+        self, *, details, profile_id, limit=10, duration=30, consent=False, repeat=False
+    ):
+        from volleycuts.vod.remote import run_remote
+        from volleycuts.vod.source import video_id
+
+        async with self.lock:
+            if self.active or self.busy():
+                raise AnalysisError("live_or_vod_busy")
+            if not consent:
+                raise AnalysisError("authorization_required")
+            if (
+                type(limit) is not int
+                or not 1 <= limit <= 20
+                or not math.isfinite(duration)
+                or not 5 <= duration <= 60
+            ):
+                raise AnalysisError("invalid_vod_config")
+            identifier = video_id(f"https://www.twitch.tv/videos/{details['vod_id']}")
+            if (
+                not math.isfinite(details["duration"])
+                or not 1 <= details["duration"] <= MAX_DURATION
+            ):
+                raise AnalysisError("invalid_media_duration")
+            profile = self.vision_repo.profile(profile_id)
+            if (
+                not profile
+                or profile.calibration == "UNCALIBRATED"
+                or {"score_a", "score_b"} - {r.role for r in profile.regions}
+            ):
+                raise AnalysisError("saved_score_profile_required")
+            async with self.local.destination_lock:
+                root, config = self.local._destination(self.local.storage.config())
+                info = inspect_destination(
+                    root,
+                    expected_serial=config["volume_serial"],
+                    limit=config["storage_limit"],
+                    minimum_free=config["min_free_bytes"],
+                    write_probe=True,
+                )
+                highlights = self.vision_repo.config().highlights.model_copy(
+                    update={"audio_enabled": False}
+                )
+                identity = [
+                    "twitch-public-1",
+                    identifier,
+                    profile.model_dump(),
+                    highlights.model_dump(),
+                    limit,
+                    duration,
+                    VERSION,
+                ]
+                fingerprint = hashlib.sha256(
+                    json.dumps(identity, sort_keys=True).encode()
+                ).hexdigest()
+                job, created = self.repo.enqueue_job(
+                    fingerprint,
+                    dict(
+                        origin="VOD_TWITCH",
+                        vod_id=identifier,
+                        broadcaster_id=details.get("broadcaster_id", "authorized"),
+                        title=details.get("title", "VOD Twitch"),
+                        duration=details["duration"],
+                        profile=profile.model_dump(),
+                        highlights=highlights.model_dump(),
+                        limit=limit,
+                        clip_duration=duration,
+                        root=str(root),
+                        volume_serial=info["volume_serial"],
+                        storage_limit=config["storage_limit"],
+                        min_free_bytes=config["min_free_bytes"],
+                        progress=0,
+                        analyzed_seconds=0,
+                        detected=0,
+                        approved=0,
+                        selected=0,
+                        generated=0,
+                        error=None,
+                        phase="ACCESS",
+                    ),
+                    repeat=repeat,
+                )
+            self.current = job
+            if created:
+                self.task = asyncio.create_task(
+                    run_remote(
+                        self,
+                        job,
+                        profile,
+                        highlights,
+                        worker_factory=getattr(self, "remote_worker_factory", None),
+                    )
+                )
+                await asyncio.sleep(0)
+            return self.status()
+
     def _source_unchanged(self, job):
         stat = Path(job["source"]).stat()
         if [stat.st_size, stat.st_mtime_ns, stat.st_dev, stat.st_ino] != job["source_stat"]:
@@ -269,6 +375,54 @@ class VodService:
             raise AnalysisError("incomplete_media")
         return raw
 
+    def _record_frame(self, job, frame, observations, detector, activity, duration, bounds=None):
+        activity.observe(frame)
+        for event in detector.observe(frame, observations):
+            if event.type != "SCORE_CHANGED":
+                continue
+            evidence = activity.evidence(event)
+            event = event.model_copy(
+                update={"evidence": {**event.evidence, "highlights": evidence}}
+            )
+            assessment = assess(event)
+            # Resets/non-unit increments have no reliable point candidate.
+            if assessment.score == 0:
+                continue
+            before, after, truncated = position(
+                event.pts, assessment.activity_start, job["clip_duration"]
+            )
+            group_start, group_end = bounds or (0, duration)
+            length = min(group_end - group_start, job["clip_duration"])
+            clip_start = max(group_start, min(group_end - length, event.pts - before))
+            candidate = {
+                "id": event.id,
+                "event_pts": event.pts,
+                "start": clip_start,
+                "end": clip_start + length,
+                "score": assessment.score,
+                "confidence": assessment.confidence,
+                "reasons": list(assessment.reasons),
+                "assessment_version": VERSION,
+                "selection": "PENDING",
+                "activity_truncated": truncated,
+                "previous": event.evidence["previous"],
+                "current": event.evidence["current"],
+            }
+            self.repo.add_candidate(job["id"], candidate)
+            job["detected"] += 1
+            job["approved"] += assessment.score >= 60
+
+    def _rank(self, job):
+        job["state"] = "RANKING"
+        self.repo.update_job(job)
+        candidates = self.repo.candidates(job["id"])
+        selected = select_global(candidates, job["limit"])
+        for candidate in candidates:
+            self.repo.candidate_result(job["id"], candidate)
+        job.update(selected=len(selected), state="RENDERING")
+        self.repo.update_job(job)
+        return selected
+
     async def _execute(self, job, opened, profile, highlights):
         processor = None
         clip_id = None
@@ -312,40 +466,7 @@ class VodService:
                         raw[index * size : (index + 1) * size],
                     )
                     observations = await processor.analyze(frame, profile)
-                    activity.observe(frame)
-                    for event in detector.observe(frame, observations):
-                        if event.type != "SCORE_CHANGED":
-                            continue
-                        evidence = activity.evidence(event)
-                        event = event.model_copy(
-                            update={"evidence": {**event.evidence, "highlights": evidence}}
-                        )
-                        assessment = assess(event)
-                        # Resets/non-unit increments have no reliable point candidate.
-                        if assessment.score == 0:
-                            continue
-                        before, after, truncated = position(
-                            event.pts, assessment.activity_start, job["clip_duration"]
-                        )
-                        length = min(duration, job["clip_duration"])
-                        clip_start = max(0, min(duration - length, event.pts - before))
-                        candidate = {
-                            "id": event.id,
-                            "event_pts": event.pts,
-                            "start": clip_start,
-                            "end": clip_start + length,
-                            "score": assessment.score,
-                            "confidence": assessment.confidence,
-                            "reasons": list(assessment.reasons),
-                            "assessment_version": VERSION,
-                            "selection": "PENDING",
-                            "activity_truncated": truncated,
-                            "previous": event.evidence["previous"],
-                            "current": event.evidence["current"],
-                        }
-                        self.repo.add_candidate(job["id"], candidate)
-                        job["detected"] += 1
-                        job["approved"] += assessment.score >= 60
+                    self._record_frame(job, frame, observations, detector, activity, duration)
                 del raw
                 job.update(
                     analyzed_seconds=min(duration, start + seconds),
@@ -354,14 +475,7 @@ class VodService:
                 self.repo.update_job(job)
                 await asyncio.sleep(0)  # Cancellation/progress between bounded blocks.
             await processor.close()
-            job["state"] = "RANKING"
-            self.repo.update_job(job)
-            candidates = self.repo.candidates(job["id"])
-            selected = select_global(candidates, job["limit"])
-            for candidate in candidates:
-                self.repo.candidate_result(job["id"], candidate)
-            job.update(selected=len(selected), state="RENDERING")
-            self.repo.update_job(job)
+            selected = self._rank(job)
             for rank, candidate in enumerate(selected, 1):
                 self._source_unchanged(job)
                 root = Path(job["root"])
@@ -398,7 +512,7 @@ class VodService:
                 state="SUCCEEDED",
                 progress=100,
                 limitation="no_reliable_score_changes"
-                if not candidates
+                if not job["detected"]
                 else "no_candidates_above_threshold"
                 if not selected
                 else None,

@@ -437,4 +437,14 @@ def initialize_database(data_dir: Path) -> Path:
                         if name not in columns:
                             connection.execute(f"ALTER TABLE clips ADD COLUMN {name} TEXT")
                     connection.execute("PRAGMA user_version=14")
+            version = 14
+        if version == 14:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute("PRAGMA user_version").fetchone()[0] == 14:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vod_source_segments (
+                        job_id TEXT NOT NULL REFERENCES vod_jobs(id), sequence INTEGER NOT NULL,
+                        evidence TEXT NOT NULL, PRIMARY KEY(job_id,sequence)
+                    )""")
+                    connection.execute("PRAGMA user_version=15")
     return path

@@ -128,11 +128,11 @@ class VodRepository(ClipRepository):
                 (
                     identifier,
                     f"vod:{job['id']}:{candidate['id']}",
-                    "local-authorized",
+                    job.get("broadcaster_id", "local-authorized"),
                     job.get("vod_id"),
                     f"Candidato VOD · {candidate['score']}/100",
                     candidate["end"] - candidate["start"],
-                    "VOD_LOCAL",
+                    job.get("origin", "VOD_LOCAL"),
                     utc_now(),
                     "RENDERING",
                     job["root"],
@@ -166,7 +166,7 @@ class VodRepository(ClipRepository):
             return [
                 dict(r)
                 for r in db.execute(
-                    "SELECT * FROM clips WHERE origin='VOD_LOCAL' AND state='RENDERING'"
+                    "SELECT * FROM clips WHERE origin IN ('VOD_LOCAL','VOD_TWITCH') AND state='RENDERING'"
                 )
             ]
 
@@ -185,3 +185,26 @@ class VodRepository(ClipRepository):
                         job["id"],
                     ),
                 )
+
+    def source_segment(self, job_id, sequence, evidence=None):
+        with closing(self._connect()) as db, db:
+            if evidence is not None:
+                if not 0 <= sequence < 22000:
+                    raise AnalysisError("vod_playlist_limit")
+                db.execute(
+                    "INSERT INTO vod_source_segments VALUES(?,?,?)",
+                    (job_id, sequence, json.dumps(evidence, allow_nan=False)),
+                )
+            else:
+                row = db.execute(
+                    "SELECT evidence FROM vod_source_segments WHERE job_id=? AND sequence=?",
+                    (job_id, sequence),
+                ).fetchone()
+                return json.loads(row[0]) if row else None
+
+    def history_jobs(self):
+        with closing(self._connect()) as db:
+            return [
+                self._job(row)
+                for row in db.execute("SELECT * FROM vod_jobs ORDER BY created_at DESC LIMIT 100")
+            ]

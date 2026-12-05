@@ -46,8 +46,9 @@ async def metadata(session, url: str, consent: bool) -> dict:
         "vod_id": identifier,
         "title": str(row.get("title", ""))[:300],
         "duration": seconds,
-        "direct_access": False,
-        "limitation": "direct_vod_unavailable",
+        "broadcaster_id": row["user_id"],
+        "direct_access": True,
+        "limitation": "public_vod_only",
     }
 
 
