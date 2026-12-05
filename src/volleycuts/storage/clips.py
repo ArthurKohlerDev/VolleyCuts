@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import json
 import uuid
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -197,6 +198,18 @@ class ClipRepository:
                     "SELECT score,confidence_json,reasons_json,assessment_version FROM score_automation_candidates WHERE job_id=?",
                     (clip_id,),
                 ).fetchone()
+                if not candidate:
+                    vod = db.execute(
+                        "SELECT vod_metadata FROM clips WHERE id=?", (clip_id,)
+                    ).fetchone()
+                    if vod and vod[0]:
+                        value = json.loads(vod[0])
+                        candidate = (
+                            value["score"],
+                            json.dumps(value["signal_confidence"]),
+                            json.dumps(value["reasons"]),
+                            value["assessment_version"],
+                        )
                 if candidate and candidate[3] == "highlights-1":
                     db.execute(
                         "INSERT INTO highlight_reviews(clip_id,assessment_version,highlight_score,confidence_json,reasons_json,decision,reviewed_at) VALUES(?,?,?,?,?,?,?)",

@@ -17,7 +17,9 @@ class VodError(Exception):
     """Only fixed categories are exposed; child diagnostics may contain private paths."""
 
 
-async def run_tool(argv: list[str], *, timeout: float = 180, capture: bool = False) -> bytes:
+async def run_tool(
+    argv: list[str], *, timeout: float = 180, capture: bool = False, maximum: int = 1024 * 1024
+) -> bytes:
     tree = ProcessTree()
     try:
         proc = await tree.spawn(
@@ -32,7 +34,7 @@ async def run_tool(argv: list[str], *, timeout: float = 180, capture: bool = Fal
             if capture:
                 while chunk := await proc.stdout.read(8192):
                     output.extend(chunk)
-                    if len(output) > 1024 * 1024:
+                    if len(output) > maximum:
                         raise VodError("tool_output_limit")
             await proc.wait()
             await stderr
@@ -137,7 +139,14 @@ async def validate(tools: Toolchain, path: Path, duration: float) -> dict:
     }
 
 
-async def render(tools: Toolchain, source: Path, output: Path, candidate: Candidate) -> dict:
+async def render(
+    tools: Toolchain,
+    source: Path,
+    output: Path,
+    candidate: Candidate,
+    *,
+    max_bytes: int = 512 * 1024**2,
+) -> dict:
     temp = output.with_suffix(".part")
     if output.exists() or temp.exists() or output.is_symlink() or temp.is_symlink():
         raise VodError("output_exists")
@@ -153,6 +162,10 @@ async def render(tools: Toolchain, source: Path, output: Path, candidate: Candid
                 "-xerror",
                 "-nostdin",
                 "-n",
+                "-threads",
+                "1",
+                "-filter_threads",
+                "1",
                 "-ss",
                 f"{candidate.start:.6f}",
                 "-protocol_whitelist",
@@ -186,7 +199,7 @@ async def render(tools: Toolchain, source: Path, output: Path, candidate: Candid
                 "-movflags",
                 "+faststart",
                 "-fs",
-                str(512 * 1024**2),
+                str(min(max_bytes, 512 * 1024**2)),
                 "-f",
                 "mp4",
                 str(temp),

@@ -14,6 +14,29 @@
 
 # Changelog
 
+## Não lançado — Complemento 09.7.1 (em revisão)
+
+- Acesso direto a VOD pública autorizada via Streamlink fixado, transporte restrito com
+  IP público fixado/TLS, worker isolado e URLs efêmeras somente em memória.
+- Análise sequencial completa em segmentos e ranking 09.7 reutilizado; recuperação das
+  janelas por identidade/hashes, normalização temporária com codecs preservados e MP4s
+  na Biblioteca com origem VOD Twitch. Migração aditiva 15.
+- Limites de rede/disco/processos, cancelamento e recuperação de temporários próprios;
+  caminho MP4 local preservado. Prova temporal real e scan integral de 5h55 aprovados:
+  526 candidatos, dez MP4s de 30 s e Biblioteca/HTTP/hashes/PTS/A-V conferidos.
+- Relógio do sampler preservado em mudança interna de resolução; CI do código com
+  566 testes aprovados e um soak opcional ignorado. Sem homologação OAuth/esportiva ou merge.
+
+## Não lançado — Missão 09.7 (experimental)
+
+- Painel de análise global de MP4 local autorizado: OCR, ActivityAnalyzer e highlights-1,
+  ranking após leitura integral amostrada, deduplicação, até 20 MP4s e Biblioteca existente.
+- Consulta oficial de metadados Twitch com domínio/ID/conta validados. Acesso direto à
+  mídia continua indisponível e é informado explicitamente; alternativa local funcional.
+- Migração aditiva 14, tarefas/candidatos persistidos, cancelamento e recuperação de
+  publicação, idempotência e repetição intencional, limites e exclusão mútua com LIVE.
+- Destino/quota/volume da 09.6 preservados por job; sem apagar ou sobrescrever MP4s antigos.
+
 ## Não lançado — Missão 09.6 (experimental)
 
 - Pasta de clipes locais no painel, seletor Windows, espaço/limites e preferência SQLite

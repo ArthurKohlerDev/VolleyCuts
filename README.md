@@ -2,7 +2,24 @@
 
 Open-source automated live stream clipping and video editing tool.
 
-**Status desta branch: Missão 09.6 experimental em revisão, sobre a 09.5. Homologação humana e integração pendentes; não há merge das missões anteriores.**
+**Status desta branch: complemento 09.7.1 experimental em revisão no PR #16, sobre a 09.6. VOD pública autorizada integral → ranking → 10 MP4s comprovado em ambiente isolado. Sem merge ou alteração da instalação em uso.**
+
+## Analisar uma gravação pelo painel
+
+Em **Analisar VOD**, confirme a autorização, escolha um MP4 local, o perfil OCR salvo,
+até 20 clipes (padrão 10) e 5–60 s por clipe (padrão 30). **ANALISAR MP4 AUTORIZADO**
+percorre toda a mídia antes de ordenar os candidatos, eliminar sobreposições e gerar
+os MP4s no destino da 09.6. Progresso, comparação e cancelamento ficam no painel;
+reprodução, download e revisão ficam na Biblioteca. Pare o modo LIVE para analisar.
+
+Para uma VOD pública do canal conectado, cole o link, escolha as mesmas preferências e
+clique **ANALISAR VOD**. O acesso usa os mecanismos públicos do Streamlink, em processo
+isolado, com checagem de identidade/PTS/hashes e recuperação somente das janelas finais.
+Vídeos privados/restritos/protegidos são recusados. O ensaio real percorreu 5h55 de mídia,
+classificou 526 candidatos e gerou dez MP4s de 30 s. Não há cópia permanente da gravação,
+partidas manuais ou clipes fabricados para preencher a quantidade.
+[Estado e evidências do acesso direto 09.7.1](docs/MISSION_09_7_1.md).
+[Histórico da alternativa MP4 da 09.7](docs/MISSION_09_7.md).
 
 ## Escolher o HD dos clipes
 

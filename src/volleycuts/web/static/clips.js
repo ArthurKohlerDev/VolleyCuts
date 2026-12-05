@@ -10,7 +10,7 @@
   const playbackButton = byId('clip-play');
   const listError = byId('clip-alert');
   const actionMessage = byId('clip-action-message');
-  const sourceLabels = {LOCAL_CAPTURE:'Corte local', TWITCH_OFFICIAL:'Oficial Twitch'};
+  const sourceLabels = {VOD_LOCAL:'VOD local autorizada', VOD_TWITCH:'VOD Twitch', LOCAL_CAPTURE:'Corte local', TWITCH_OFFICIAL:'Oficial Twitch'};
   const stateLabels = {
     REQUESTED:'Na fila', WAITING_MEDIA:'Aguardando mídia', RESERVED:'Aguardando processamento',
     RENDERING:'Processando corte local', VALIDATING:'Validando MP4', CREATING:'Solicitando à Twitch',
@@ -52,7 +52,7 @@
     return Number.isNaN(parsed.getTime())?'Data não informada':new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(parsed);
   }
   function stateLabel(item) {
-    if(item.origin==='LOCAL_CAPTURE')return stateLabels[item.state]||'Estado local indisponível';
+    if(['LOCAL_CAPTURE','VOD_LOCAL','VOD_TWITCH'].includes(item.origin))return stateLabels[item.state]||'Estado local indisponível';
     if(item.error_category==='request_expired')return errorLabels.request_expired;
     if(item.state==='UNKNOWN_OUTCOME')return errorLabels.uncertain_create;
     if(item.state==='WAITING_TWITCH'&&item.metadata_ready&&!item.download_requested)return 'Clipe oficial pronto na Twitch; download local pendente';
@@ -219,7 +219,7 @@
     const detailKey=JSON.stringify([item.id,item.title,item.origin,item.state,item.approval,item.session_id,dateValue(item),duration(item),item.error_category,item.file_size,item.metadata_ready,item.download_requested,item.automation]);
     if(detailKey===lastDetailKey)return;
     lastDetailKey=detailKey;
-    setText('clip-detail-source',sourceLabels[item.origin]||'Origem indisponível');
+    setText('clip-detail-source',(sourceLabels[item.origin]||'Origem indisponível')+(item.vod?' · início '+formatDuration(item.vod.start)+(item.vod.vod_id?' · ID '+item.vod.vod_id:''):''));
     setText('clip-detail-title',item.title||'Corte sem título');
     const session=item.session_id===null||item.session_id===undefined?'Sessão não identificada':'Sessão '+item.session_id;
     setText('clip-detail-meta',[formatDate(dateValue(item)),duration(item)===null?'Duração indisponível':Number(duration(item)).toFixed(1)+' s',session,item.automation?((item.automation.match_label||'Automação anterior')+' · '+assessmentLabel(item)):''].filter(Boolean).join(' · '));

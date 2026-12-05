@@ -36,7 +36,7 @@ class CreateInput(BaseModel):
 def public(row: dict | None) -> dict | None:
     if row is None:
         return None
-    hidden = {"storage_root", "storage_limit", "request_key"}
+    hidden = {"storage_root", "storage_limit", "request_key", "vod_volume_serial"}
     return {key: value for key, value in row.items() if key not in hidden}
 
 
@@ -57,6 +57,15 @@ def router_for_clips(manager):
                     value = row["automation"]
                     value["signal_confidence"] = json.loads(value.pop("confidence_json") or "null")
                     value["reasons"] = json.loads(value.pop("reasons_json"))
+                if row.get("vod_metadata"):
+                    value = json.loads(row.pop("vod_metadata"))
+                    row["vod"] = value
+                    row["automation"] = {
+                        **value,
+                        "match_label": "VOD Twitch"
+                        if row["origin"] == "VOD_TWITCH"
+                        else "VOD local autorizada",
+                    }
         return result
 
     @router.get("/api/v1/clips/config")
@@ -161,6 +170,15 @@ def router_for_clips(manager):
         ):
             return JSONResponse(status_code=404, content={"detail": "Clipe indisponível"})
         root = Path(row["storage_root"])
+        if row.get("vod_volume_serial"):
+            try:
+                if volume_serial(root) != row["vod_volume_serial"]:
+                    raise LocalStorageError("local_storage_volume_changed")
+            except LocalStorageError:
+                return JSONResponse(
+                    status_code=503,
+                    content={"detail": "O HD deste clipe está indisponível ou foi trocado."},
+                )
         if row["origin"] == "LOCAL_CAPTURE":
             job = RenderJobRepository(manager.repo.path, root).get(clip_id)
             if job and job.get("volume_serial"):

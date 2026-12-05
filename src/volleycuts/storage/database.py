@@ -416,4 +416,35 @@ def initialize_database(data_dir: Path) -> Path:
                                 f"ALTER TABLE local_render_jobs ADD COLUMN {name} {definition}"
                             )
                     connection.execute("PRAGMA user_version=13")
+            version = 13
+        if version == 13:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute("PRAGMA user_version").fetchone()[0] == 13:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vod_jobs (
+                        id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, state TEXT NOT NULL,
+                        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, payload TEXT NOT NULL
+                    )""")
+                    connection.execute("""CREATE UNIQUE INDEX IF NOT EXISTS vod_single_active ON vod_jobs((1))
+                        WHERE state IN ('ANALYZING','RANKING','RENDERING')""")
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vod_candidates (
+                        job_id TEXT NOT NULL REFERENCES vod_jobs(id), id TEXT NOT NULL,
+                        score INTEGER NOT NULL, start REAL NOT NULL, end REAL NOT NULL,
+                        payload TEXT NOT NULL, PRIMARY KEY(job_id,id)
+                    )""")
+                    columns = {r[1] for r in connection.execute("PRAGMA table_info(clips)")}
+                    for name in ("vod_metadata", "vod_volume_serial"):
+                        if name not in columns:
+                            connection.execute(f"ALTER TABLE clips ADD COLUMN {name} TEXT")
+                    connection.execute("PRAGMA user_version=14")
+            version = 14
+        if version == 14:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute("PRAGMA user_version").fetchone()[0] == 14:
+                    connection.execute("""CREATE TABLE IF NOT EXISTS vod_source_segments (
+                        job_id TEXT NOT NULL REFERENCES vod_jobs(id), sequence INTEGER NOT NULL,
+                        evidence TEXT NOT NULL, PRIMARY KEY(job_id,sequence)
+                    )""")
+                    connection.execute("PRAGMA user_version=15")
     return path

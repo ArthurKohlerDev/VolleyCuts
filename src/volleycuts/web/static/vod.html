@@ -1,0 +1,34 @@
+<div class="bot-panel vod-panel">
+<h2>ANALISAR VOD DA TWITCH</h2>
+<p>Melhores candidatos segundo o modelo atual. A atividade visual não comprova reconhecimento esportivo.</p>
+<section class="ops-panel">
+<label for="vod-url">Link da VOD</label><input id="vod-url" type="url" maxlength="200" placeholder="https://www.twitch.tv/videos/1234567890">
+<label><input id="vod-consent" type="checkbox"> Tenho autorização para analisar esta mídia.</label>
+<button id="vod-analyze" type="button">ANALISAR VOD</button>
+<p id="vod-metadata" role="status"></p>
+<p>Use uma gravação pública do canal conectado. Vídeos privados, restritos ou protegidos não são acessados. A gravação é processada em partes e não fica salva integralmente.</p>
+</section>
+<section class="ops-panel">
+<h3>Preferências para Twitch e MP4</h3>
+<div class="auto-fields">
+<label>Quantidade máxima de clipes<input id="vod-limit" type="number" min="1" max="20" value="10" required></label>
+<label>Duração dos clipes (s)<input id="vod-duration" type="number" min="5" max="60" value="30" required></label>
+<label>Perfil OCR salvo<select id="vod-profile"></select></label>
+</div>
+<p id="vod-destination">Destino: consultando armazenamento da 09.6…</p>
+<label><input id="vod-repeat" type="checkbox"> Fazer nova análise intencional, preservando os MP4s existentes.</label>
+<button id="vod-cancel" type="button" class="auto-secondary" disabled>CANCELAR ANÁLISE</button>
+<p>Encerre o modo LIVE e mantenha o computador ligado durante a análise. Até 12 horas por gravação. Áudio não participa da classificação nesta versão.</p>
+</section>
+<section class="ops-panel">
+<h3>Importar MP4 local autorizado</h3>
+<label for="vod-file">Arquivo MP4</label><input id="vod-file" type="text" maxlength="1000" autocomplete="off">
+<button id="vod-pick" type="button" class="auto-secondary">Escolher MP4 no Windows</button>
+<button id="vod-start" type="button">ANALISAR MP4 AUTORIZADO</button>
+</section>
+<section class="ops-panel" aria-live="polite">
+<h3 id="vod-state">Aguardando mídia</h3><progress id="vod-progress" max="100" value="0" aria-label="Progresso da análise"></progress>
+<p id="vod-counts">0 momentos · 0 aprovados · 0 selecionados · 0 MP4s</p>
+<p id="vod-feedback" role="status"></p><p id="vod-job-feedback" role="status"></p><a class="button-link" href="#biblioteca">Revisar na Biblioteca</a>
+<button id="vod-comparison" type="button" class="auto-secondary">Comparar candidatos e seleção</button><pre id="vod-candidates"></pre>
+</section></div>

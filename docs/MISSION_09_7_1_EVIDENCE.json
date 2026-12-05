@@ -1,0 +1,431 @@
+{
+  "mission": "09.7.1",
+  "version": "0.6.0",
+  "runtime_commit": "31f4b03ba278c93bfd4db917c7bce36164edf64e",
+  "authorization": "Explicit operator authorization for one own public VOD; no real OAuth/Helix used",
+  "source": {
+    "vod_id_redacted": true,
+    "duration": 21297.058999999997,
+    "quality": "720p60",
+    "segments": 2130,
+    "continuity_groups": 1,
+    "pts_origin_min": 62.02099999999882,
+    "pts_origin_max": 62.02100000000064,
+    "maximum_av_start_offset": 0.02066700000068522,
+    "maximum_av_end_offset": 0.02099900000030175
+  },
+  "scan": {
+    "state": "SUCCEEDED",
+    "analyzed_seconds": 21297.058999999997,
+    "segments_analyzed": 2130,
+    "received_bytes": 16874168210,
+    "ocr_requests": 31277,
+    "ocr_cache_hits": 32615,
+    "ocr_restarts": 0,
+    "elapsed_seconds": 3374.7029999999977,
+    "detected": 526,
+    "approved": 411,
+    "selected": 10,
+    "generated": 10,
+    "selection_counts": {
+      "SELECTED": 10,
+      "LIMIT": 372,
+      "OVERLAP": 29,
+      "BELOW_THRESHOLD": 115
+    },
+    "global_ranking_recomputed": true,
+    "temporary_directory_removed": true
+  },
+  "http": {
+    "media_hashes_verified": 10,
+    "range_status": 206,
+    "download_status": 200
+  },
+  "files": [
+    {
+      "file": "79771cbc89b845b28760f0d990b01d03.mp4",
+      "bytes": 18001030,
+      "sha256": "7b0d3ae69137398afb6589028a850282fd356c0ab49b5146ec252c0075b340b3",
+      "start": 3301.5,
+      "end": 3331.5,
+      "event_pts": 3331.0,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 18001030
+      },
+      "pts": {
+        "video_start": 0.0,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 18001030,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "28764da7401e450a900c9c927df3ec20.mp4",
+      "bytes": 23732018,
+      "sha256": "7a24ad538af078a36c370cc31d2349328a61fd3266477221a6fe70a46d4ed8ee",
+      "start": 4994.5,
+      "end": 5024.5,
+      "event_pts": 5024.0,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 23732018
+      },
+      "pts": {
+        "video_start": 0.0,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 23732018,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "937f763f5bf6440aafc9381ed1ac2069.mp4",
+      "bytes": 24612683,
+      "sha256": "854f5e41d9ed0b0cdfb18debb9ba497765e9b916e4275c44dd8258e7a1f9e659",
+      "start": 9557.5,
+      "end": 9587.5,
+      "event_pts": 9587.0,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.95,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 24612683
+      },
+      "pts": {
+        "video_start": 0.0,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 24612683,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "db2f68f628c4425592bf17d34ddab37a.mp4",
+      "bytes": 21257419,
+      "sha256": "08aa38e0a0ccd55a6be029f1b8b7f54c275bd5f2e9142717939173425225ef29",
+      "start": 11196.833333333334,
+      "end": 11226.833333333334,
+      "event_pts": 11226.333333333334,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 21257419
+      },
+      "pts": {
+        "video_start": 0.016667,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 21257419,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "dc1dc74077db479994897248f7f3ee11.mp4",
+      "bytes": 14402335,
+      "sha256": "020035d2d782d31f06fd11418e8ae54635d5588a8d2ea06785d0b7cc34e91d86",
+      "start": 17633.362999999998,
+      "end": 17663.362999999998,
+      "event_pts": 17662.862999999998,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 14402335
+      },
+      "pts": {
+        "video_start": 0.0,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 14402335,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "fde266ca453943f68019a541044f09f2.mp4",
+      "bytes": 19918988,
+      "sha256": "4207f30ef021d2f8b7b29e9eedd919295b9cb87abf898f3e09c3e4e87f3363d2",
+      "start": 17946.362999999998,
+      "end": 17976.362999999998,
+      "event_pts": 17975.862999999998,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 19918988
+      },
+      "pts": {
+        "video_start": 0.0,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 19918988,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "ec808226e9734d2dbcd5222c69f4441c.mp4",
+      "bytes": 19794837,
+      "sha256": "cb65fc771d19fada1b14027f077d34800baedd5a692344f7e574a2e04f07c748",
+      "start": 19178.69633333333,
+      "end": 19208.69633333333,
+      "event_pts": 19208.19633333333,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 19794837
+      },
+      "pts": {
+        "video_start": 0.016667,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 19794837,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "686a3310a989479fbe3331a201969a17.mp4",
+      "bytes": 19165054,
+      "sha256": "b89eb4a7cd9abca300e8cfb12f929f867a04562324ec95ab4cdb888e906573a8",
+      "start": 20966.874666666667,
+      "end": 20996.874666666667,
+      "event_pts": 20996.374666666667,
+      "score": 76,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 19165054
+      },
+      "pts": {
+        "video_start": 0.016667,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 19165054,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "3e06b709cf93417d9972059e1d9d08f4.mp4",
+      "bytes": 13085851,
+      "sha256": "2f70daf4b139c2ef428cbba47a034d2954921828cbb128395f04fa600792bddc",
+      "start": 2203.5,
+      "end": 2233.5,
+      "event_pts": 2233.0,
+      "score": 75,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 0.9859154929577465,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 13085851
+      },
+      "pts": {
+        "video_start": 0.0,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 13085851,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    },
+    {
+      "file": "ce41c6c7d74e44cdb98688162f910ff9.mp4",
+      "bytes": 15229489,
+      "sha256": "aa69870937ec3108ab14968252fd32c8825a6e66db520b19b6ef8f72e14b283b",
+      "start": 6904.333333333333,
+      "end": 6934.333333333333,
+      "event_pts": 6929.333333333333,
+      "score": 75,
+      "confidence": {
+        "ocr": 0.96,
+        "visual": 1.0,
+        "audio": null
+      },
+      "approval": "PENDING_REVIEW",
+      "validation": {
+        "duration": 30.0,
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "full_decode": true,
+        "bytes": 15229489
+      },
+      "pts": {
+        "video_start": 0.016667,
+        "video_end": 30.0,
+        "audio_start": -0.021333,
+        "audio_end": 30.016,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size": 15229489,
+        "width": 1280,
+        "height": 720,
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    }
+  ],
+  "browser": {
+    "library_count": 10,
+    "pending_review": 10,
+    "review_session": "Offline auth stub; no credentials or Twitch requests; only generated media",
+    "player": {
+      "file": "79771cbc89b845b28760f0d990b01d03.mp4",
+      "duration": 30,
+      "current_time_observed": 17.265413,
+      "ready_state": 4,
+      "width": 1280,
+      "height": 720,
+      "error": null
+    },
+    "tab_closed": true
+  }
+}

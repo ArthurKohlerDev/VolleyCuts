@@ -1,5 +1,23 @@
 # Arquitetura técnica proposta
 
+## Complemento 09.7.1 — origem Twitch em duas fases
+
+Worker separado usa Streamlink 8.6.3 e transporte TLS com IP público fixado. Manifestos,
+URLs e tokens de reprodução permanecem no worker. O coordenador percorre todos os
+segmentos, reutilizando visão/ranking 09.7, e persiste tempos/hashes na migração 15.
+Após EOF, recupera somente as janelas selecionadas, verifica identidade e bytes,
+normaliza sem recodificar e usa clips.vod/Biblioteca/destino 09.6. MP4 local e LIVE
+permanecem independentes. [Contratos e prova real](MISSION_09_7_1.md).
+
+## Extensão 09.7 — análise global de gravação local
+
+VodService lê MP4 autorizado em blocos limitados, reutiliza OCR/VisualDetector/atividade
+e highlights-1 e só seleciona após EOF. VodRepository persiste jobs/candidatos e os MP4s
+na Biblioteca existente; migração 14. Origem local, destino 09.6 por snapshot, um job,
+uma renderização e exclusão mútua com LIVE. Twitch Get Videos consulta metadados;
+acesso direto à mídia permanece desabilitado por falta de adaptador temporal/restrito
+validado. Contratos e evidências: [MISSION_09_7.md](MISSION_09_7.md).
+
 ## Extensão 09.6 — armazenamento local por job
 
 LocalClipService tem preferência SQLite independente de clipes oficiais. Destino, limite,

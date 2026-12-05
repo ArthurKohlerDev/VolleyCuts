@@ -1,5 +1,23 @@
 # Missões e critérios de aceite
 
+## Complemento 09.7.1 — acesso direto à VOD pública
+
+**Em revisão; PR #16 em rascunho, sem homologação ou integração.** Prova técnica real
+de acesso e recuperação temporal aprovada antes da integração. Adaptador em duas fases,
+controles de requisição e recursos, renderer/ranking/Biblioteca/armazenamento reutilizados.
+Critério técnico de mídia comprovado na VOD autorizada: 21.297,059 s/2.130 segmentos,
+526 candidatos → ranking global → dez MP4s de 30 s no HD, sem download manual. OAuth/Helix
+reais e avaliação esportiva anotada permanecem sem homologação.
+[Relatório e limites](MISSION_09_7_1.md).
+
+## Missão 09.7 — análise global de gravações
+
+**Em revisão; sem homologação ou integração.** Alternativa de MP4 local autorizado
+funcional pelo painel, análise completa amostrada, ranking global, MP4/Biblioteca,
+cancelamento, limites, persistência e isolamento LIVE. Consulta de metadados Twitch
+implementada. A limitação original do acesso direto foi tratada pelo complemento 09.7.1
+acima. Histórico da entrega local: [MISSION_09_7.md](MISSION_09_7.md).
+
 ## Missão 09.6 — armazenamento dos clipes locais
 
 **Em revisão, sem homologação nem integração.** Escolha de pasta pelo painel/Windows,

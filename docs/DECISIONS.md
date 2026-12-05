@@ -1,5 +1,50 @@
 # Registro de decisões
 
+## D29 — 09.7.1: origem pública, manifesto e PTS verificáveis (2026-12-04)
+
+O operador autorizou uma VOD pública específica para a prova. A versão Streamlink
+fixada possui caminho de VOD independente do client-integrity de LIVE. A prova confirmou
+acesso e recuperação dos mesmos segmentos no início/meio/fim, com origem PTS constante.
+Seek direto em TS falhou; normalizar somente a janela para MP4 com stream copy resolveu
+o recorte e preservou A/V. Isso substitui o bloqueio de acesso da D28 para o formato
+público TS/H.264/AAC comprovado, sem usar cookies, credenciais ou mídia restrita.
+
+Decisão: manter acesso de rede em worker supervisionado, destinos registrados a partir
+do manifesto, DNS público/IP fixado com certificado original, sem redirecionamentos.
+Analisar segmentos sequencialmente, descartar temporários e guardar apenas hash/tempos;
+recuperar janelas depois do ranking global e conferir o mesmo conteúdo antes do renderer.
+Migração aditiva 15, cache de OCR somente para pixels idênticos e um próximo segmento
+limitado em espera. Nenhuma dependência nova; Requests/urllib3 já estão no lock do
+Streamlink. Produção verifica proprietário via Helix; prova técnica real usa autorização
+explícita do operador e acesso público, sem alegar validação OAuth real. Evidências e
+estado da análise integral em MISSION_09_7_1.md. PR permanece em rascunho.
+
+O scan real encontrou mudança de resolução dentro de um TS. Manter o estado dos filtros
+de amostragem evita reiniciar STARTPTS/fps; escala fixa e limite de pixels permanecem.
+O comportamento passou em prova real e fixture com mudanças de resolução/cores. O ensaio
+integral posterior analisou os 2.130 segmentos, classificou 526 candidatos e publicou dez
+MP4s validados, sem arquivo integral da transmissão. CI do código aprovada; homologação
+de conta real e qualidade esportiva continuam separadas do aceite técnico da mídia.
+
+## D28 — 09.7: ranking global local e acesso Twitch explícito (2026-12-04)
+
+A missão autoriza importação local quando o acesso direto não puder ser oferecido com
+confiabilidade. O protótipo scoring.offline exige CSV histórico; clips.vod já oferece
+renderer validado. Decisão: reutilizar o renderer e o motor visual/highlights-1, com
+coordenador offline e persistência próprios, sem adaptar gravação ao buffer LIVE.
+Ler toda a mídia antes do ranking e manter sua identidade aberta garante disponibilidade
+local das janelas escolhidas sem copiar a gravação. Uma tarefa, memória/temporário
+limitados e mutex HTTP protegem recursos. Migração aditiva 14 e origem VOD_LOCAL
+conservam Biblioteca/armazenamento/revisão. Sem dependências novas ou alteração do fluxo
+LIVE fora da exclusão mútua solicitada.
+
+Get Videos verifica metadados e proprietário, mas não comprova acesso à mídia. O Streamlink
+fixado foi investigado; acesso restrito, descontinuidades e alinhamento de offsets entre
+duas fases ainda precisam de adaptador validado. Não foi feita integração Twitch real.
+Decisão: direct_access=false e alternativa local explícita; não usar URLs assinadas,
+tokens de navegador, conteúdo protegido ou download integral como atalho. O critério
+principal de colar link permanece pendente, documentado na interface e no relatório.
+
 ## D27 — 09.6: destino independente e snapshots imutáveis (2026-12-03)
 
 Autorizada escolha de pasta de clipes pelo painel, sem migrar arquivos ou instalação ativa.
