@@ -50,7 +50,7 @@ geral de todos os formatos Twitch. Só depois dessa prova foi iniciada a integra
 4. Clicar **ANALISAR VOD**. A API verifica metadados oficiais e proprietário pela conta
    conectada. O worker verifica separadamente se a mídia pública está acessível.
 5. Acompanhar título/duração, progresso, momentos, aprovados, selecionados e MP4s.
-   A seleção ocorre somente depois de analisar toda a gravação.
+   Manter o computador ligado. A seleção ocorre somente depois de analisar toda a gravação.
 6. Revisar os clipes com origem **VOD Twitch**, ID e início na gravação na Biblioteca.
    Reprodução, download, aprovação e rejeição usam os serviços existentes.
 
@@ -178,6 +178,10 @@ execução. Não se apresenta essa CI como verde. Os dois módulos novos agora r
 os nomes de log ao encerrar suas fixtures de módulo; o logger do produto não foi alterado.
 Reteste na ordem HLS → fundação → adaptador: **65 aprovados/24,18 s**, incluindo a falha
 anterior. A CI do commit corrigido precisa ser conferida separadamente.
+Conferida a [CI de `833beaa`](https://github.com/ArthurKohlerDev/VolleyCuts/actions/runs/47460346136):
+**565 aprovados, um soak opcional ignorado e um aviso**, em 1.368,81 s. Dependências,
+JavaScript, Ruff e suíte completa aprovados, incluindo regressões LIVE/MP4 e pipeline HLS.
+Essa CI antecede a correção de resolução de `31f4b03`; não é apresentada como CI desse commit.
 
 Navegador, instalação separada e HLS sintético de 120 s: link → ANALISAR VOD → leitura
 integral → 8 candidatos/2 aprovados/2 selecionados → 2 MP4s de 30 s na Biblioteca.
