@@ -30,7 +30,7 @@ class TwitchWorker:
             )
             self.stderr = asyncio.create_task(drain_stderr(self.process.stderr))
         try:
-            async with asyncio.timeout(45):
+            async with asyncio.timeout(60):
                 raw = (
                     json.dumps({"operation": operation, **fields}, allow_nan=False).encode() + b"\n"
                 )

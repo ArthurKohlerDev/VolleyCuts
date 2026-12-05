@@ -340,18 +340,22 @@ class TwitchAccess:
 
     def fetch(self, segment: RemoteSegment) -> bytes:
         payload = None
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 with self.session.http.get(segment.url) as result:
                     payload = result.content
                 break
             except AccessError as error:
-                if str(error) != "vod_network_unavailable" or attempt:
+                if str(error) != "vod_network_unavailable" or attempt == 2:
                     raise
             except Exception:
-                if attempt:
+                if attempt == 2:
                     raise AccessError("vod_network_unavailable") from None
-            time.sleep(0.25)
+            # Drop stale keep-alive pools before the bounded retry. A new TCP/TLS
+            # connection still resolves/pins a public IP and verifies the hostname.
+            for adapter in getattr(self.session.http, "adapters", {}).values():
+                adapter.close()
+            time.sleep((0.5, 2)[attempt])
         if payload is None:
             raise AccessError("vod_network_unavailable")
         if len(payload) < 188 or len(payload) % 188 or payload[0] != 0x47:

@@ -81,7 +81,7 @@ credenciais ou URLs no SQLite, nos relatórios públicos ou nos argumentos de FF
   chaves de criptografia, fMP4/MAP, byte ranges e áudio externo são recusados.
 - ID da VOD no acesso deve coincidir. Restrições de assinante ou acesso negado encerram
   a tarefa; não se muda URL de segmentos silenciados nem se desabilita proteção/anúncios.
-- Rede: até duas tentativas por segmento, prazos de conexão/leitura e 45 s por comando
+- Rede: até três tentativas por segmento, prazos de conexão/leitura e 60 s por comando
   do worker; 50.000 requisições e 64 GiB recebidos por tarefa. Sem loop de reconexão.
 
 ## Duas fases e disponibilidade dos trechos
@@ -160,6 +160,8 @@ Um marcador de cor/áudio verifica recorte cruzando segmentos com PTS não zero.
 O caminho MP4 local da 09.7 foi reexecutado com FFmpeg/OCR reais e passou.
 Após a falha longa descrita abaixo, **42 testes do adaptador passaram em 0,96 s**,
 incluindo três novos casos de repetição limitada, falha persistente e cancelamento.
+O lote seguinte passou em **46 casos/0,92 s**, incluindo renovação de conexões e
+ausência de repetição para acesso negado, vídeo ausente e limite de requisições.
 
 Navegador, instalação separada e HLS sintético de 120 s: link → ANALISAR VOD → leitura
 integral → 8 candidatos/2 aprovados/2 selecionados → 2 MP4s de 30 s na Biblioteca.
@@ -188,6 +190,13 @@ os prazos existentes de 5 s por leitura e 10 s por inicialização. Não se pula
 inventa resultado ou aumenta confiança. Falha persistente encerra e cancelamento não
 é repetido. O OCR/LIVE e o caminho MP4 local não foram modificados. O runner isolado
 também passou a gravar o status terminal, evitando arquivo de status ativo desatualizado.
+
+O reteste seguinte encerrou com `vod_network_unavailable` após 1.410 s de mídia,
+em 135,219 s de relógio, sem clipes. Os três segmentos seguintes foram recuperados
+em outro diagnóstico, todos com HTTP 200. A rede agora tem três tentativas limitadas,
+esperas de 0,5/2 s e descarte das conexões persistentes antes da nova tentativa; cada
+nova conexão mantém pinagem DNS/TLS. Comando limitado a 60 s, sem mudar cotas totais.
+401/403, 404 e 429 continuam terminais e não são repetidos. Não há repetição infinita.
 
 Uma nova execução integral, desde o início e em novo diretório, está em andamento,
 escolhendo até dez clipes de 30 s. O perfil OCR foi calibrado em frame autorizado,

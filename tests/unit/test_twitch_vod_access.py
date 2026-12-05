@@ -191,7 +191,35 @@ def test_network_retry_is_bounded_and_read_failures_are_redacted(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda seconds: None)
     with pytest.raises(AccessError, match="^vod_network_unavailable$"):
         access.fetch(RemoteSegment(0, 0, 10, 0, "https://temporary?token=secret"))
-    assert getter.call_count == 2
+    assert getter.call_count == 3
+
+
+@pytest.mark.parametrize("category", ["vod_access_denied", "vod_rate_limited", "vod_unavailable"])
+def test_restrictions_and_rate_limits_are_not_retried(monkeypatch, category):
+    from volleycuts.vod.twitch_access import RemoteSegment
+
+    access = object.__new__(TwitchAccess)
+    getter = Mock(side_effect=AccessError(category))
+    access.session = SimpleNamespace(http=SimpleNamespace(get=getter))
+    with pytest.raises(AccessError, match=category):
+        access.fetch(RemoteSegment(0, 0, 10, 0, "https://temporary?token=secret"))
+    assert getter.call_count == 1
+
+
+def test_transient_network_failure_renews_connections_before_retry(monkeypatch):
+    from volleycuts.vod.twitch_access import RemoteSegment
+
+    access = object.__new__(TwitchAccess)
+    adapter = Mock()
+    getter = Mock(
+        side_effect=[AccessError("vod_network_unavailable"), AccessError("vod_access_denied")]
+    )
+    access.session = SimpleNamespace(http=SimpleNamespace(get=getter, adapters={"https": adapter}))
+    delays = []
+    monkeypatch.setattr("time.sleep", delays.append)
+    with pytest.raises(AccessError, match="vod_access_denied"):
+        access.fetch(RemoteSegment(0, 0, 10, 0, "https://temporary?token=secret"))
+    assert getter.call_count == 2 and adapter.close.call_count == 1 and delays == [0.5]
 
 
 def test_ocr_cache_uses_exact_roi_pixels_and_remains_bounded():
