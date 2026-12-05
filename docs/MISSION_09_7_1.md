@@ -90,6 +90,9 @@ credenciais ou URLs no SQLite, nos relatórios públicos ou nos argumentos de FF
 22.000 segmentos e 256 grupos de continuidade. Downloads de até 32 MiB por segmento,
 com apenas um próximo segmento em espera. Um decoder sequencial lê desde o início
 do segmento, sem seek em TS, e entrega um frame por vez a 3 FPS, até 960×540.
+Reinicialização dos filtros fica desativada para manter o relógio quando o H.264
+muda de resolução dentro de um TS. A escala de saída continua fixa e o decoder tem
+limite de 8.847.360 pixels por imagem; codecs e tempos incompatíveis são recusados.
 
 OCRProcess, VisualDetector, ActivityAnalyzer, highlights-1, posicionamento e ranking
 global da 09.7 são reutilizados. O cache OCR tem até 128 resultados e só reutiliza uma
@@ -220,6 +223,21 @@ nova conexão mantém pinagem DNS/TLS. Comando limitado a 60 s, sem mudar cotas 
 Uma nova execução integral, desde o início e em novo diretório, está em andamento,
 escolhendo até dez clipes de 30 s. O perfil OCR foi calibrado em frame autorizado,
 sem ler o banco da instalação. A execução anterior e suas evidências foram preservadas.
+O ensaio seguinte chegou a 12.690 s/1.269 segmentos, em 1.831,5 s de relógio, e falhou
+em `vod_frame_count`, sem MP4s. O segmento de 11,863 s tinha PTS monotônicos, A/V válido,
+mas mudava internamente de 1280×720 para 1920×1080 e de volta. A reinicialização padrão
+do filtro FFmpeg zerava STARTPTS/fps e entregava somente 14 dos 36 frames esperados.
+
+Correção exclusiva do sampler Twitch: manter os filtros ativos durante a mudança
+compatível de resolução, com escala fixa e limite de pixels. Prova nesse segmento:
+**36 frames**, grade PTS de 1/3 s com erro de impressão inferior a 0,000001 s; janela
+normalizada e MP4 de **8 s, 1280×720, H.264/AAC**, decodificação completa e A/V aprovados.
+O renderer compartilhado permaneceu inalterado. A regressão sintética muda resolução
+duas vezes, verifica 36 amostras e as cores nos segundos 1/3/7 do MP4 recortado.
+O primeiro fixture concatenado tinha contadores TS reiniciados e foi corretamente
+recusado; a construção sintética passou a remuxar esses contadores, sem relaxar o decoder
+de produção. **5 testes aprovados/15,37 s** no reteste, incluindo os pipelines HLS,
+marcador A/V, resolução variável e isolamento de log. Nova execução desde o início.
 O operador forneceu autorização para esta gravação; OAuth/Helix reais não foram
 exercitados nessa execução técnica. A rota do painel mantém a checagem Helix de canal
 e é testada com autenticação de fixture separadamente, sem representar isso como OAuth real.

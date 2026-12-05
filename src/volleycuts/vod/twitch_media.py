@@ -83,6 +83,11 @@ class SampledFrames:
             "1",
             "-filter_threads",
             "1",
+            # Reinitializing fps/setpts on an in-band size change resets its clock.
+            "-reinit_filter",
+            "0",
+            "-max_pixels",
+            "8847360",
             "-protocol_whitelist",
             "file,pipe",
             "-i",

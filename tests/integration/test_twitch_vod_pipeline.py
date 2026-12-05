@@ -19,7 +19,8 @@ from volleycuts.core.config import load_settings
 from volleycuts.vod.twitch_access import RequestPolicy, archive_playlist
 from volleycuts.web.app import create_app
 from volleycuts.vod.twitch_media import inspect_media, normalize, check_timing
-from tests.integration.test_capture_rendering import _assert_av_marker
+from volleycuts.vod.twitch_media import SampledFrames
+from tests.integration.test_capture_rendering import _assert_av_marker, _sample_marker
 from volleycuts.capture.sources import SyntheticSource
 from types import SimpleNamespace
 from volleycuts.clips.vod import render
@@ -312,5 +313,99 @@ def test_nonzero_pts_cross_segment_seek_preserves_synchronized_av_marker(tmp_pat
         output = tmp_path / "marker-output.mp4"
         await render(tools, normalized, output, SimpleNamespace(start=seek, end=seek + 5))
         _assert_av_marker(tools.ffmpeg, output, 0.5)
+
+    asyncio.run(exercise())
+
+
+def test_dynamic_resolution_inside_ts_does_not_reset_sampling_clock(tmp_path):
+    async def exercise():
+        folder = Path(os.environ["VOLLEYCUTS_TEST_FFMPEG_DIR"])
+        tools = Toolchain("", folder / "ffmpeg.exe", folder / "ffprobe.exe")
+        pieces = []
+        for index, (color, size) in enumerate(
+            (("red", "640x360"), ("blue", "1280x720"), ("green", "640x360"))
+        ):
+            piece = tmp_path / f"part-{index}.ts"
+            await run_tool(
+                [
+                    str(tools.ffmpeg),
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-n",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    f"color=c={color}:s={size}:r=30:d=4",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=1000:sample_rate=48000",
+                    "-t",
+                    "4",
+                    "-c:v",
+                    "libx264",
+                    "-threads",
+                    "1",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-muxdelay",
+                    "0",
+                    "-output_ts_offset",
+                    str(100 + index * 4),
+                    "-f",
+                    "mpegts",
+                    str(piece),
+                ]
+            )
+            pieces.append(piece)
+        concatenated = tmp_path / "concatenated.ts"
+        concatenated.write_bytes(b"".join(p.read_bytes() for p in pieces))
+        # Independent encodes restart MPEG-TS continuity counters. Remux the fixture
+        # to produce valid transport packets while preserving the in-band SPS changes.
+        source = tmp_path / "dynamic.ts"
+        await run_tool(
+            [
+                str(tools.ffmpeg),
+                "-v",
+                "error",
+                "-nostdin",
+                "-n",
+                "-i",
+                str(concatenated),
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a:0",
+                "-c",
+                "copy",
+                "-muxdelay",
+                "0",
+                "-f",
+                "mpegts",
+                str(source),
+            ]
+        )
+        colors = []
+        async with SampledFrames(tools, source, 640, 360, 12) as decoder:
+            async for index, rgb in decoder.frames():
+                middle = (180 * 640 + 320) * 3
+                colors.append(tuple(rgb[middle : middle + 3]))
+        assert len(colors) == 36
+        assert colors[0][0] > 200 and colors[13][2] > 200 and colors[25][1] > 100
+        info, _ = await inspect_media(tools, source)
+        check_timing(info, 0, 12)
+        normalized = tmp_path / "dynamic.mp4"
+        origin, _ = await normalize(tools, source, normalized, info)
+        output = tmp_path / "dynamic-cut.mp4"
+        result = await render(
+            tools, normalized, output, SimpleNamespace(start=origin + 2, end=origin + 10)
+        )
+        assert result["duration"] == pytest.approx(8, abs=0.1) and result["full_decode"]
+        assert _sample_marker(tools.ffmpeg, output, 1)[0] > 200
+        assert _sample_marker(tools.ffmpeg, output, 3)[2] > 200
+        assert _sample_marker(tools.ffmpeg, output, 7)[1] > 100
 
     asyncio.run(exercise())
