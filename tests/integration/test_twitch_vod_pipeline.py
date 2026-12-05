@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import replace
 import hashlib
+import logging
 import os
 from pathlib import Path
 import time
@@ -27,6 +28,16 @@ pytestmark = pytest.mark.skipif(
     not (os.getenv("VOLLEYCUTS_TEST_FFMPEG_DIR") and os.getenv("VOLLEYCUTS_TESSDATA_DIR")),
     reason="Native media/OCR tools not configured",
 )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def preserve_logging_names():
+    # Streamlink configures lowercase global logging names on import. In production
+    # it is imported only in the worker; fixture parsing must not leak into other tests.
+    previous = {level: logging.getLevelName(level) for level in (10, 20, 30, 40, 50)}
+    yield
+    for level, name in previous.items():
+        logging.addLevelName(level, name)
 
 
 class FixtureAuth:

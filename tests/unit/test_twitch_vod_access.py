@@ -1,6 +1,7 @@
 """No-network proof of destination, identity, resource and archive timing boundaries."""
 
 import asyncio
+import logging
 import json
 from dataclasses import replace
 from types import SimpleNamespace
@@ -23,6 +24,14 @@ from volleycuts.vision.models import Frame, initial_profiles
 
 BASE = "https://media.example.cloudfront.net/archive/720p/index.m3u8"
 PLAYLIST = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:10,\n0.ts\n#EXTINF:10,\n1.ts\n#EXTINF:10,\n2.ts\n#EXT-X-ENDLIST\n"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def preserve_logging_names():
+    previous = {level: logging.getLevelName(level) for level in (10, 20, 30, 40, 50)}
+    yield
+    for level, name in previous.items():
+        logging.addLevelName(level, name)
 
 
 @pytest.mark.parametrize(

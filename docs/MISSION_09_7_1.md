@@ -167,6 +167,15 @@ ausência de repetição para acesso negado, vídeo ausente e limite de requisi�
 O reteste de preservação passou em **47 casos/1,79 s**, com diretório/arquivo anterior
 recusado sem exclusão. A união dos JUnits locais contém **452 casos distintos aprovados**.
 
+A CI Windows do primeiro incremento (`f13c79f`, run 47457522037) teve **556 aprovados,
+uma falha, um soak opcional ignorado e um aviso**, em 1.124,61 s. A falha foi em
+`test_log_format_and_redaction`: a importação Streamlink dos novos testes deixava nomes
+globais de log em minúsculas. Os testes de mídia nativa/HLS, MP4 e LIVE passaram nessa
+execução. Não se apresenta essa CI como verde. Os dois módulos novos agora restauram
+os nomes de log ao encerrar suas fixtures de módulo; o logger do produto não foi alterado.
+Reteste na ordem HLS → fundação → adaptador: **65 aprovados/24,18 s**, incluindo a falha
+anterior. A CI do commit corrigido precisa ser conferida separadamente.
+
 Navegador, instalação separada e HLS sintético de 120 s: link → ANALISAR VOD → leitura
 integral → 8 candidatos/2 aprovados/2 selecionados → 2 MP4s de 30 s na Biblioteca.
 O player exibiu 640×360, duração 30 s, `readyState=4`, sem erro e avanço de 3,157 s.
@@ -187,6 +196,12 @@ falhou com `ocr_processing_failed` depois de **12.160 s/1.216 segmentos**, 294 c
 aprovada. O segmento 1.216 foi recuperado novamente e passou com OCR recém-iniciado:
 30 frames, 29 leituras/1 cache hit, leitura máxima de 0,125 s. Isso não permite atribuir
 uma causa exata à falha anterior; a hipótese de falha transitória permanece explícita.
+Diagnóstico posterior do log de energia: a máquina entrou em suspensão e voltou
+aproximadamente 1 h 52 min depois, no mesmo segundo em que o OCR falhou. Isso é
+compatível com vencimento do prazo durante a suspensão; não prova uma falha nativa
+do OCR nem incompatibilidade do segmento. O novo ensaio usa uma solicitação temporária
+de execução do Windows para evitar suspensão automática, liberada ao terminar ou
+em até duas horas, sem mudar o plano de energia ou a instalação do produto.
 
 Acrescentada uma única repetição do **mesmo frame**, com reinício do worker OCR, somente
 para `ocr_processing_failed`, e no máximo **dois reinícios por tarefa remota**. Mantidos
