@@ -418,3 +418,30 @@ def test_remote_ocr_restart_budget_is_global_and_cancellation_is_not_retried():
         assert processor.calls == 2
 
     asyncio.run(exercise())
+
+
+def test_preexisting_cache_is_rejected_without_deleting_earlier_files(tmp_path):
+    from volleycuts.vod.remote import run_remote
+
+    async def exercise():
+        job = {"id": "a" * 32}
+        folder = tmp_path / "vod_temp" / job["id"] / "temp"
+        folder.mkdir(parents=True)
+        earlier = folder / "input.ts"
+        earlier.write_bytes(b"previous file")
+
+        class Closed:
+            async def close(self):
+                pass
+
+        service = SimpleNamespace(
+            local=SimpleNamespace(data_dir=tmp_path),
+            processor_factory=Closed,
+            tools=SimpleNamespace(),
+            repo=SimpleNamespace(update_job=lambda job: None),
+        )
+        await run_remote(service, job, None, None, worker_factory=Closed)
+        assert job["state"] == "FAILED" and job["error"] == "vod_temporary_exists"
+        assert earlier.read_bytes() == b"previous file"
+
+    asyncio.run(exercise())

@@ -59,11 +59,13 @@ async def run_remote(service, job, profile, highlights, *, worker_factory=None):
     cache = (service.local.data_dir / "vod_temp" / job["id"]).absolute()
     clip_id = None
     pending = None
+    owned_cache = False
     try:
         tools = service.tools or Toolchain.discover()
         if cache.exists() or cache.is_symlink():
             raise AccessError("vod_temporary_exists")
         with managed_directories(cache):
+            owned_cache = True
             if shutil.disk_usage(cache).free < 512 * 1024**2:
                 raise AccessError("insufficient_storage")
             source = await worker.request("open", vod_id=job["vod_id"], root=str(cache))
@@ -246,7 +248,8 @@ async def run_remote(service, job, profile, highlights, *, worker_factory=None):
             await worker.close()
             await processor.close()
         finally:
-            cleanup_cache(cache)
+            if owned_cache:
+                cleanup_cache(cache)
             if clip_id:
                 service.repo.transition(
                     clip_id, "FAILED", expected=("RENDERING",), error_category=job.get("error")

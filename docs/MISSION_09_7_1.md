@@ -128,6 +128,8 @@ exatos do job. Reinício marca tarefa interrompida e limpa somente esses arquivo
 diretórios de jobs registrados. Arquivos estranhos não são apagados. Publicações finais
 são preservadas e podem ser adotadas pela recuperação da 09.7. Não há retomada automática
 do scan após encerrar o processo; uma nova análise exige ação explícita.
+Se o diretório temporário já existir antes do início, a tarefa é recusada sem executar
+limpeza sobre ele. A propriedade do cache só é assumida depois de criar o novo diretório.
 
 O destino definitivo conserva quota, reserva livre e identidade do volume da 09.6.
 MP4 final usa publicação sem sobrescrita. Troca/ausência de HD não redireciona a saída.
@@ -162,6 +164,8 @@ Após a falha longa descrita abaixo, **42 testes do adaptador passaram em 0,96 s
 incluindo três novos casos de repetição limitada, falha persistente e cancelamento.
 O lote seguinte passou em **46 casos/0,92 s**, incluindo renovação de conexões e
 ausência de repetição para acesso negado, vídeo ausente e limite de requisições.
+O reteste de preservação passou em **47 casos/1,79 s**, com diretório/arquivo anterior
+recusado sem exclusão. A união dos JUnits locais contém **452 casos distintos aprovados**.
 
 Navegador, instalação separada e HLS sintético de 120 s: link → ANALISAR VOD → leitura
 integral → 8 candidatos/2 aprovados/2 selecionados → 2 MP4s de 30 s na Biblioteca.
