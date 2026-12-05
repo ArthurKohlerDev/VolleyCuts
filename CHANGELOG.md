@@ -14,7 +14,7 @@
 
 # Changelog
 
-## Não lançado — Complemento 09.7.1 (em validação)
+## Não lançado — Complemento 09.7.1 (em revisão)
 
 - Acesso direto a VOD pública autorizada via Streamlink fixado, transporte restrito com
   IP público fixado/TLS, worker isolado e URLs efêmeras somente em memória.
@@ -22,7 +22,10 @@
   janelas por identidade/hashes, normalização temporária com codecs preservados e MP4s
   na Biblioteca com origem VOD Twitch. Migração aditiva 15.
 - Limites de rede/disco/processos, cancelamento e recuperação de temporários próprios;
-  caminho MP4 local preservado. Prova temporal real aprovada; teste integral em andamento.
+  caminho MP4 local preservado. Prova temporal real e scan integral de 5h55 aprovados:
+  526 candidatos, dez MP4s de 30 s e Biblioteca/HTTP/hashes/PTS/A-V conferidos.
+- Relógio do sampler preservado em mudança interna de resolução; CI do código com
+  566 testes aprovados e um soak opcional ignorado. Sem homologação OAuth/esportiva ou merge.
 
 ## Não lançado — Missão 09.7 (experimental)
 

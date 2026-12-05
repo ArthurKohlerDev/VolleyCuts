@@ -19,6 +19,13 @@ Streamlink. Produção verifica proprietário via Helix; prova técnica real usa
 explícita do operador e acesso público, sem alegar validação OAuth real. Evidências e
 estado da análise integral em MISSION_09_7_1.md. PR permanece em rascunho.
 
+O scan real encontrou mudança de resolução dentro de um TS. Manter o estado dos filtros
+de amostragem evita reiniciar STARTPTS/fps; escala fixa e limite de pixels permanecem.
+O comportamento passou em prova real e fixture com mudanças de resolução/cores. O ensaio
+integral posterior analisou os 2.130 segmentos, classificou 526 candidatos e publicou dez
+MP4s validados, sem arquivo integral da transmissão. CI do código aprovada; homologação
+de conta real e qualidade esportiva continuam separadas do aceite técnico da mídia.
+
 ## D28 — 09.7: ranking global local e acesso Twitch explícito (2026-12-04)
 
 A missão autoriza importação local quando o acesso direto não puder ser oferecido com

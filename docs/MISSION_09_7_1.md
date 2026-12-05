@@ -1,6 +1,7 @@
 # Complemento 09.7.1 — acesso direto à VOD pública
 
-Versão 0.6.0 experimental. **Em validação; PR #16 em rascunho, sem merge.**
+Versão 0.6.0 experimental. **Em revisão; critério técnico de mídia comprovado na VOD
+autorizada. PR #16 em rascunho, sem merge, homologação ou integração.**
 Continuação na branch `mission/09.7-vod-highlights`, sobre `9241e58`. O PR estava aberto
 em rascunho e a CI desse commit estava aprovada antes deste complemento. A instalação
 em uso, credenciais, bancos e MP4s anteriores não foram utilizados ou modificados.
@@ -168,7 +169,8 @@ incluindo três novos casos de repetição limitada, falha persistente e cancela
 O lote seguinte passou em **46 casos/0,92 s**, incluindo renovação de conexões e
 ausência de repetição para acesso negado, vídeo ausente e limite de requisições.
 O reteste de preservação passou em **47 casos/1,79 s**, com diretório/arquivo anterior
-recusado sem exclusão. A união dos JUnits locais contém **452 casos distintos aprovados**.
+recusado sem exclusão. Com o caso posterior de resolução variável, a união dos JUnits
+locais contém **453 casos distintos aprovados**, sem somar repetições.
 
 A CI Windows do primeiro incremento (`f13c79f`, run 47457522037) teve **556 aprovados,
 uma falha, um soak opcional ignorado e um aviso**, em 1.124,61 s. A falha foi em
@@ -183,6 +185,14 @@ Conferida a [CI de `833beaa`](https://github.com/ArthurKohlerDev/VolleyCuts/acti
 JavaScript, Ruff e suíte completa aprovados, incluindo regressões LIVE/MP4 e pipeline HLS.
 Essa CI antecede a correção de resolução de `31f4b03`; não é apresentada como CI desse commit.
 
+CI de `31f4b03` aprovada: **566 aprovados, um soak opcional ignorado e um aviso**, em
+1.160,26 s. [CI do último código, `5720428`](https://github.com/ArthurKohlerDev/VolleyCuts/actions/runs/47463559851):
+**566 aprovados, um soak opcional ignorado e um aviso**, em **1.250,23 s**. Todos os checks
+de dependências, JavaScript, Ruff e regressão passaram. O último commit apenas de relatórios
+usa `[skip ci]`, a pedido do operador para encerrar testes extras do bot; a política do
+workflow não foi alterada e a evidência de CI corresponde ao código acima.
+[Contagens e hashes dos JUnits](MISSION_09_7_1_VALIDATION.json).
+
 Navegador, instalação separada e HLS sintético de 120 s: link → ANALISAR VOD → leitura
 integral → 8 candidatos/2 aprovados/2 selecionados → 2 MP4s de 30 s na Biblioteca.
 O player exibiu 640×360, duração 30 s, `readyState=4`, sem erro e avanço de 3,157 s.
@@ -195,7 +205,50 @@ Corrigido para examinar apenas áudio/vídeo e coberto por teste de ID3 sem dura
 e rejeição de lacuna A/V. Reteste com worker público real: um segmento/10 s analisados,
 cancelamento em **0,047 s**, estado CANCELED, zero clipes e diretório temporário removido.
 
-### VOD real autorizada — andamento
+### VOD real autorizada — resultado e investigação
+
+**Execução integral aprovada**, desde o início em diretório novo, com backend `31f4b03`:
+
+| Evidência | Resultado |
+|---|---:|
+| Duração analisada / segmentos | 21.297,059 s / 2.130 de 2.130 |
+| Candidatos / acima do limiar 60 | 526 / 411 |
+| Selecionados / MP4s READY | 10 / 10 |
+| Duração / bytes finais | 10 × 30 s / 189.199.704 bytes |
+| Leituras OCR / cache / reinícios | 31.277 / 32.615 / 0 |
+| Tempo de relógio, incluindo render | 3.374,703 s (56 min 15 s) |
+| Payload recebido, incluindo recuperação | 16.874.168.210 bytes |
+
+Toda a duração foi percorrida a 3 FPS. A seleção global foi recalculada e coincidiu
+com os dez arquivos: oito notas 76 e duas notas 75. Intervalos selecionados cobrem
+momentos entre aproximadamente 37 min e 5h49 da gravação. Os outros candidatos ficaram
+em LIMIT (372), OVERLAP (29) ou BELOW_THRESHOLD (115); não se preencheram clipes artificiais.
+
+Origem PTS de vídeo em todos os segmentos: aproximadamente 62,021 s, variação inferior
+a `2e-12 s`. Maior diferença A/V na origem: 0,020667 s no início e 0,020999 s no fim.
+Os dez MP4s H.264/AAC de 1280×720 passaram em duração, estrutura, decodificação completa,
+pacotes/PTS e A/V; hashes SHA-256 no HD e no HTTP coincidiram nos dez. Range retornou
+206; download retornou 200. O cache temporário do job foi removido, sem arquivo integral.
+
+Biblioteca real isolada, sem sessão Twitch: dez disponíveis, dez aguardando revisão.
+Um MP4 de 30 s reproduziu em 1280×720, `readyState=4`, erro ausente e avanço observado
+de 17,265 s. Não houve aprovação automática. Aba e servidor de conferência foram encerrados;
+a solicitação temporária para manter o computador acordado também foi liberada.
+
+Reconferência independente ao retomar a missão, sobre os mesmos arquivos: os dez
+hashes SHA-256 e tamanhos coincidiram com este manifesto; os dez decodificaram do início
+ao fim sem erro, em H.264/AAC 1280×720 e 30,000 s, com áudio começando em cerca de
+`-0,021 s` e ambos os fluxos terminando em cerca de `30 s`. O banco confirma um job
+`SUCCEEDED`, 526 candidatos, 2.130 segmentos de origem e dez clipes `READY` em
+`PENDING_REVIEW`. Os 53 testes nativos de VOD e a regressão local de 447 testes passaram
+nesta reconferência.
+
+[Manifesto sanitizado com intervalos, notas, PTS, tamanhos e hashes](MISSION_09_7_1_EVIDENCE.json).
+Os dez arquivos permanecem localmente em
+`.tmp/mission-09.7.1/authorized-full-05/data/clips/originals`, fora do Git. Credenciais da
+instalação em uso não foram lidas; sua configuração, bancos e arquivos anteriores foram
+preservados. O histórico das falhas que levaram
+ao incremento validado está preservado a seguir; não são apresentados como scans aprovados.
 
 Prova temporal aprovada antes da integração. A primeira execução integral otimizada
 falhou com `ocr_processing_failed` depois de **12.160 s/1.216 segmentos**, 294 candidatos,
@@ -224,13 +277,15 @@ esperas de 0,5/2 s e descarte das conexões persistentes antes da nova tentativa
 nova conexão mantém pinagem DNS/TLS. Comando limitado a 60 s, sem mudar cotas totais.
 401/403, 404 e 429 continuam terminais e não são repetidos. Não há repetição infinita.
 
-Uma nova execução integral, desde o início e em novo diretório, está em andamento,
-escolhendo até dez clipes de 30 s. O perfil OCR foi calibrado em frame autorizado,
-sem ler o banco da instalação. A execução anterior e suas evidências foram preservadas.
+O ensaio seguinte foi iniciado do começo em outro diretório, escolhendo até dez clipes
+de 30 s. O perfil OCR foi calibrado em frame autorizado, sem ler o banco da instalação.
+As execuções anteriores e suas evidências foram preservadas.
 O ensaio seguinte chegou a 12.690 s/1.269 segmentos, em 1.831,5 s de relógio, e falhou
 em `vod_frame_count`, sem MP4s. O segmento de 11,863 s tinha PTS monotônicos, A/V válido,
 mas mudava internamente de 1280×720 para 1920×1080 e de volta. A reinicialização padrão
 do filtro FFmpeg zerava STARTPTS/fps e entregava somente 14 dos 36 frames esperados.
+O [manual do FFmpeg](https://ffmpeg.org/ffmpeg.html#Main-options) documenta que mudanças
+de resolução/formato podem reinicializar os filtros e perder seu estado e frames em espera.
 
 Correção exclusiva do sampler Twitch: manter os filtros ativos durante a mudança
 compatível de resolução, com escala fixa e limite de pixels. Prova nesse segmento:
@@ -246,8 +301,10 @@ O operador forneceu autorização para esta gravação; OAuth/Helix reais não f
 exercitados nessa execução técnica. A rota do painel mantém a checagem Helix de canal
 e é testada com autenticação de fixture separadamente, sem representar isso como OAuth real.
 
-Resultados finais de análise, ranking, MP4s, integridade e reprodução serão registrados
-após EOF. **Esta entrega ainda não declara o critério integral aprovado.**
+**O critério técnico link → análise integral → ranking → MP4s no HD foi comprovado nesse
+ensaio autorizado, sem download manual.** A rota do painel foi exercitada com autenticação
+de fixture e HLS sintético; a execução real usou consentimento explícito do operador.
+Isso não substitui homologação de login/Helix reais no painel, avaliação esportiva ou merge.
 
 ## Referências e limitações
 
@@ -256,7 +313,8 @@ após EOF. **Esta entrega ainda não declara o critério integral aprovado.**
 - [Código do adaptador Twitch fixado](https://github.com/streamlink/streamlink/blob/8.6.3/src/streamlink/plugins/twitch.py).
 - [Parser/stream HLS](https://streamlink.github.io/api/stream.html).
 
-Suporte inicial a arquivo público, finalizado, H.264/AAC em TS e formato estável. Não
-homologa VFR, outros codecs/arranjos HLS, mídia restrita, desconexão física do HD ou
+Suporte inicial a arquivo público finalizado H.264/AAC em TS, incluindo as mudanças
+compatíveis de resolução verificadas. Não homologa VFR arbitrário, outros codecs/arranjos
+HLS, mídia restrita, desconexão física do HD ou
 qualidade esportiva. O modelo continua experimental; avaliação em amostra anotada,
 revisão humana e integração permanecem pendentes.

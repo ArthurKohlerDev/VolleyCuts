@@ -1,0 +1,115 @@
+{
+  "mission": "09.7.1",
+  "version": "0.6.0",
+  "status": "experimental_em_revisao",
+  "local_distinct_passed": 453,
+  "count_method": "Union of (classname,name) IDs with at least one passing final/retest result; overlaps are not summed",
+  "reports": [
+    {
+      "report": "regression-local.xml",
+      "sha256": "d940783dd6e7b83e68addd1c13e9128aef2e6d60857ad026b5c1c9766ce2ace8",
+      "passed": 437,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 91.409
+    },
+    {
+      "report": "media-final.xml",
+      "sha256": "bbeb9cd4725edf0cd5baeada3429b67c860d78f433bc9784a50b0d108b6fd9f2",
+      "passed": 42,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 57.334
+    },
+    {
+      "report": "media-final-02.xml",
+      "sha256": "5c3798990915737823f183fd2d295e831ae0e934bee0bbdcfd5c785e0a83c7c5",
+      "passed": 44,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 114.98
+    },
+    {
+      "report": "access-final-03.xml",
+      "sha256": "016da1d67a8c960b94267696eefce5db5b8ddcbf5a902320f38abf44c876394d",
+      "passed": 42,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.881
+    },
+    {
+      "report": "access-final-04.xml",
+      "sha256": "5bd2cd21fc44869a035b4f9f5899fed3591409f46a2f0d2b60ac0b8a96bc09c4",
+      "passed": 46,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.845
+    },
+    {
+      "report": "access-final-05.xml",
+      "sha256": "f086e030c1ea86bfc14090b5038a3bd50bc6a30b7eb88b2fbf5b8f091ae1550d",
+      "passed": 47,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 1.499
+    },
+    {
+      "report": "log-isolation-final.xml",
+      "sha256": "ff17e1b59b5bb31108bdd245971e75b6ecde20c8d5046dc86a050c6409807c31",
+      "passed": 65,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 23.921
+    },
+    {
+      "report": "dynamic-final.xml",
+      "sha256": "ce07c52388e7c61aa7d50f5b4081bfbaa6102bbea05b70f7f9e5d952d108b798",
+      "passed": 65,
+      "failed": 1,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 15.882
+    },
+    {
+      "report": "dynamic-fixed.xml",
+      "sha256": "d8476632b3013dcbbec6838c624d433cb9d86eae49cc7e3968c3a677205325c1",
+      "passed": 5,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 15.27
+    }
+  ],
+  "ci": {
+    "commit": "572042803b7e8ad6b83700a34057a66116b20b08",
+    "run_id": 47463559851,
+    "url": "https://github.com/ArthurKohlerDev/VolleyCuts/actions/runs/47463559851",
+    "conclusion": "success",
+    "passed": 566,
+    "skipped": 1,
+    "warnings": 1,
+    "seconds": 1250.23,
+    "command": "python -m pytest",
+    "other_steps": "dependencies, pip check, JavaScript, Ruff check/format passed"
+  },
+  "checks": [
+    "Ruff check/format: 146 Python files",
+    "JavaScript validation: 12 blocks/scripts",
+    "VOD DOM actions passed",
+    "git diff --check passed"
+  ],
+  "real_media": "See MISSION_09_7_1_EVIDENCE.json; raw reports and media stay local and ignored",
+  "not_homologated": [
+    "Real OAuth/Helix boundary (fixture-tested separately)",
+    "Sports detection quality on an annotated sample",
+    "Other codecs/protected media/arbitrary VFR",
+    "Physical external-HD removal/full disk"
+  ]
+}
