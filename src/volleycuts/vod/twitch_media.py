@@ -10,6 +10,7 @@ from volleycuts.capture.probe import MediaProbe, _parse_probe
 from volleycuts.clips.vod import probe, run_tool
 from volleycuts.vod.twitch_access import AccessError
 from volleycuts.capture.processes import ProcessTree, drain_stderr
+from volleycuts.vision.models import VisionError
 
 
 class OCRCache:
@@ -19,6 +20,7 @@ class OCRCache:
         self.processor, self.profile = processor, profile
         self.values = OrderedDict()
         self.hits = self.misses = 0
+        self.restarts = 0
 
     async def analyze(self, frame):
         import numpy as np
@@ -39,7 +41,17 @@ class OCRCache:
             self.values.move_to_end(key)
             return self.values[key]
         self.misses += 1
-        result = await self.processor.analyze(frame, self.profile)
+        try:
+            result = await self.processor.analyze(frame, self.profile)
+        except VisionError as error:
+            if str(error) != "ocr_processing_failed" or self.restarts >= 2:
+                raise
+            # The existing worker closes itself on failure. Retry the identical frame
+            # once in a fresh process; never skip it or manufacture an observation.
+            self.restarts += 1
+            await self.processor.close()
+            await self.processor.ready()
+            result = await self.processor.analyze(frame, self.profile)
         self.values[key] = result
         if len(self.values) > 128:
             self.values.popitem(last=False)

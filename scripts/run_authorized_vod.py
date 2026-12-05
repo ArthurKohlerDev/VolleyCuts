@@ -58,6 +58,7 @@ async def execute(args):
             await service.task
     finally:
         await service.close()
+    (root / "status.json").write_text(json.dumps(service.status(), indent=2), encoding="utf-8")
     report = {
         "mission": "09.7.1",
         "authorization": "explicit operator consent for this public VOD; OAuth/Helix not exercised",

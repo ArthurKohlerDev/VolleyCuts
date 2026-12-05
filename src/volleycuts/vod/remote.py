@@ -156,6 +156,7 @@ async def run_remote(service, job, profile, highlights, *, worker_factory=None):
                     received_bytes=fetched["received_bytes"],
                     ocr_cache_hits=ocr.hits,
                     ocr_requests=ocr.misses,
+                    ocr_restarts=ocr.restarts,
                     last_segment_seconds=time.monotonic() - began,
                 )
                 service.repo.update_job(job)

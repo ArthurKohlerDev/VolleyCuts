@@ -158,6 +158,8 @@ divergente, cache OCR exato e limitado, cancelamento e limpeza. HLS sintético r
 por análise completa, classificação, recuperação, normalização, MP4 e Biblioteca.
 Um marcador de cor/áudio verifica recorte cruzando segmentos com PTS não zero.
 O caminho MP4 local da 09.7 foi reexecutado com FFmpeg/OCR reais e passou.
+Após a falha longa descrita abaixo, **42 testes do adaptador passaram em 0,96 s**,
+incluindo três novos casos de repetição limitada, falha persistente e cancelamento.
 
 Navegador, instalação separada e HLS sintético de 120 s: link → ANALISAR VOD → leitura
 integral → 8 candidatos/2 aprovados/2 selecionados → 2 MP4s de 30 s na Biblioteca.
@@ -173,9 +175,23 @@ cancelamento em **0,047 s**, estado CANCELED, zero clipes e diretório temporár
 
 ### VOD real autorizada — andamento
 
-Prova temporal aprovada antes da integração. A execução integral de aproximadamente
-seis horas de mídia está em andamento em ambiente isolado, escolhendo até dez clipes
-de 30 s. O perfil OCR foi calibrado em frame autorizado, sem ler o banco da instalação.
+Prova temporal aprovada antes da integração. A primeira execução integral otimizada
+falhou com `ocr_processing_failed` depois de **12.160 s/1.216 segmentos**, 294 candidatos,
+262 acima do limiar e zero MP4s; durou 10.912,875 s de relógio. Não foi uma execução
+aprovada. O segmento 1.216 foi recuperado novamente e passou com OCR recém-iniciado:
+30 frames, 29 leituras/1 cache hit, leitura máxima de 0,125 s. Isso não permite atribuir
+uma causa exata à falha anterior; a hipótese de falha transitória permanece explícita.
+
+Acrescentada uma única repetição do **mesmo frame**, com reinício do worker OCR, somente
+para `ocr_processing_failed`, e no máximo **dois reinícios por tarefa remota**. Mantidos
+os prazos existentes de 5 s por leitura e 10 s por inicialização. Não se pula frame,
+inventa resultado ou aumenta confiança. Falha persistente encerra e cancelamento não
+é repetido. O OCR/LIVE e o caminho MP4 local não foram modificados. O runner isolado
+também passou a gravar o status terminal, evitando arquivo de status ativo desatualizado.
+
+Uma nova execução integral, desde o início e em novo diretório, está em andamento,
+escolhendo até dez clipes de 30 s. O perfil OCR foi calibrado em frame autorizado,
+sem ler o banco da instalação. A execução anterior e suas evidências foram preservadas.
 O operador forneceu autorização para esta gravação; OAuth/Helix reais não foram
 exercitados nessa execução técnica. A rota do painel mantém a checagem Helix de canal
 e é testada com autenticação de fixture separadamente, sem representar isso como OAuth real.

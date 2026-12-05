@@ -321,3 +321,72 @@ def test_packet_continuity_checks_av_and_ignores_timed_metadata(tmp_path, monkey
     else:
         info, origin = asyncio.run(inspect_media(SimpleNamespace(ffprobe="fixture"), source))
         assert origin == 62 and info.video_end == pytest.approx(62.04)
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_remote_ocr_retries_identical_frame_once_without_skipping_or_inventing(persistent):
+    from volleycuts.vision.models import VisionError
+
+    async def exercise():
+        frame = Frame("a", "a", "a", "a", 0, 0, 0, 0, 640, 360, bytes(640 * 360 * 3))
+        observed = []
+
+        class Processor:
+            closes = starts = 0
+
+            async def analyze(self, actual, profile):
+                observed.append(actual)
+                if persistent or len(observed) == 1:
+                    raise VisionError("ocr_processing_failed")
+                return [{"accepted": True, "value": 7, "confidence": 0.71}]
+
+            async def close(self):
+                self.closes += 1
+
+            async def ready(self):
+                self.starts += 1
+
+        processor = Processor()
+        cache = OCRCache(processor, initial_profiles()[1])
+        if persistent:
+            with pytest.raises(VisionError, match="ocr_processing_failed"):
+                await cache.analyze(frame)
+            assert not cache.values
+        else:
+            assert await cache.analyze(frame) == [
+                {"accepted": True, "value": 7, "confidence": 0.71}
+            ]
+            assert cache.restarts == 1
+        assert observed == [frame, frame] and processor.closes == processor.starts == 1
+
+    asyncio.run(exercise())
+
+
+def test_remote_ocr_restart_budget_is_global_and_cancellation_is_not_retried():
+    from volleycuts.vision.models import VisionError
+
+    async def exercise():
+        frame = Frame("a", "a", "a", "a", 0, 0, 0, 0, 640, 360, bytes(640 * 360 * 3))
+
+        class Processor:
+            calls = 0
+            cancel = False
+
+            async def analyze(self, *args):
+                self.calls += 1
+                if self.cancel:
+                    raise asyncio.CancelledError
+                raise VisionError("ocr_processing_failed")
+
+        processor = Processor()
+        cache = OCRCache(processor, initial_profiles()[1])
+        cache.restarts = 2
+        with pytest.raises(VisionError, match="ocr_processing_failed"):
+            await cache.analyze(frame)
+        assert processor.calls == 1
+        processor.cancel = True
+        with pytest.raises(asyncio.CancelledError):
+            await cache.analyze(frame)
+        assert processor.calls == 2
+
+    asyncio.run(exercise())
