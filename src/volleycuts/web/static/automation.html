@@ -1,0 +1,50 @@
+<div class="auto-panel" id="auto-panel">
+  <header class="auto-heading">
+    <div><p class="eyebrow">WORKSPACE / AUTOMAÇÃO</p><h2>Clipes automáticos</h2><p>Defina a partida. Deixe os cortes locais com o VolleyCuts.</p></div>
+    <span class="auto-state" id="auto-state" role="status">Conectando…</span>
+  </header>
+  <p class="auto-alert" id="auto-alert" role="alert" hidden></p>
+  <p class="auto-message" id="auto-message" role="status" aria-live="polite"></p>
+  <div class="auto-columns">
+    <section class="ops-panel" aria-labelledby="auto-match-title">
+      <p class="eyebrow" id="auto-scope-kind">PARTIDA MANUAL</p><h3 id="auto-match-title">Nenhuma partida iniciada</h3>
+      <p id="auto-match-copy">Você define o início e o fim. Encerrar cancela candidatos ainda não enviados; os cortes já enviados continuam.</p>
+      <label for="auto-label">Nome da próxima partida <span>(opcional)</span></label>
+      <input id="auto-label" maxlength="80" placeholder="Ex.: Treino · partida 1" autocomplete="off">
+      <div class="auto-actions"><button type="button" id="auto-begin">Iniciar partida</button><button type="button" class="auto-secondary" id="auto-end" disabled>Encerrar partida</button></div>
+      <div class="auto-quota"><strong id="auto-quota">0 / 10 envios</strong><span id="auto-quota-copy">O limite acompanha a partida, mesmo após reiniciar.</span></div>
+      <progress id="auto-progress" value="0" max="10" aria-label="Envios utilizados na partida"></progress>
+      <p class="auto-small">Envios ao renderizador ocupam uma vaga. Uma falha após o envio também ocupa a vaga, para evitar ultrapassar o limite na recuperação.</p>
+    </section>
+    <form class="ops-panel auto-settings" id="auto-settings">
+      <h3>Preferências dos cortes</h3>
+      <p class="auto-small">No bot, a nota de destaque experimental combina atividade, áudio opcional e contexto. Partidas manuais conservam a pontuação técnica anterior; confiança OCR não mede qualidade esportiva.</p>
+      <div class="auto-fields">
+        <label>Pontuação mínima<input id="auto-threshold" type="number" min="40" max="100" step="1" value="60" required></label>
+        <label>Duração do clipe (s)<input id="auto-duration" type="number" min="5" max="60" step="1" value="30" required></label>
+        <label>Limite por partida<input id="auto-limit" type="number" min="1" max="10" step="1" value="10" required></label>
+      </div>
+      <label class="auto-experimental"><input id="auto-experimental" type="checkbox"><span>Modo experimental: autorizo usar pontuação abaixo de 60, com maior risco de cortes pouco relevantes.</span></label>
+      <p class="auto-warning" id="auto-experimental-warning" hidden>Pontuação abaixo de 60 exige confirmar o modo experimental. A nota mede evidência técnica do sinal visual; não garante qualidade da jogada.</p>
+      <p class="auto-small">Duração e limite ficam fixos durante a partida. Você pode ajustar a pontuação e salvar. A automação começa desligada e pede nova ativação após reiniciar.</p>
+      <button type="submit" class="auto-secondary" id="auto-save">Salvar preferências</button>
+    </form>
+  </div>
+  <section class="ops-panel auto-controls" aria-label="Controles da automação">
+    <div><h3>Gravar momentos durante a partida</h3><p id="auto-guidance">Inicie uma partida e confira captura e reconhecimento visual.</p></div>
+    <div class="auto-actions"><button type="button" id="auto-start" disabled>Iniciar cortes automáticos</button><button type="button" class="auto-secondary" id="auto-stop">Parar cortes automáticos</button></div>
+    <div class="auto-signals"><span id="auto-capture">Captura: —</span><span id="auto-vision">Reconhecimento: —</span></div>
+  </section>
+  <div class="metrics auto-metrics" aria-label="Contadores da partida exibida">
+    <article><small>CANDIDATOS</small><strong id="auto-count-candidates">0</strong><span>observados nesta partida</span></article>
+    <article><small>CLIPES GERADOS</small><strong id="auto-count-generated">0</strong><span>MP4s para revisão</span></article>
+    <article><small>REJEITADOS</small><strong id="auto-count-rejected">0</strong><span>nota, sobreposição ou limite</span></article>
+    <article><small>ERROS</small><strong id="auto-count-errors">0</strong><span>consulte o motivo abaixo</span></article>
+  </div>
+  <section class="ops-panel">
+    <div class="panel-heading"><div><h3>Candidatos recentes</h3><p>Maior pontuação primeiro entre os candidatos prontos para envio.</p></div><button type="button" class="auto-secondary" id="auto-library">Ver partida na Biblioteca</button></div>
+    <p class="auto-small">Cortes são gerados durante o jogo. Eventos futuros ainda não são conhecidos: esta seleção não representa os dez melhores momentos da partida inteira.</p>
+    <div class="auto-table-wrap"><table class="auto-table"><thead><tr><th>Pontuação</th><th>Estado</th><th>Motivo</th><th>Clipe</th></tr></thead><tbody id="auto-candidates"><tr><td colspan="4">Nenhum candidato nesta partida.</td></tr></tbody></table></div>
+  </section>
+  <details class="ops-panel auto-history"><summary>Histórico de partidas e intervalos</summary><ul id="auto-matches"></ul></details>
+</div>

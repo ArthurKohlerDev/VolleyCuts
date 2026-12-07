@@ -1,0 +1,274 @@
+{
+  "mission": "09.7",
+  "source": "synthetic authorized fixture, 120 seconds",
+  "job": {
+    "vod_id": null,
+    "title": "MP4 local autorizado",
+    "origin": "VOD_LOCAL",
+    "duration": 120.0,
+    "limit": 10,
+    "clip_duration": 30.0,
+    "progress": 100,
+    "analyzed_seconds": 120.0,
+    "detected": 8,
+    "approved": 2,
+    "selected": 2,
+    "generated": 2,
+    "error": null,
+    "id": "70d09141ecb84bf69059710a770c0777",
+    "state": "SUCCEEDED",
+    "limitation": null
+  },
+  "candidates": [
+    {
+      "id": "0b08e8b36e637cb75dd7a0de17eb4f00",
+      "event_pts": 50.0,
+      "start": 25.0,
+      "end": 55.0,
+      "score": 67,
+      "confidence": {
+        "ocr": 0.91,
+        "visual": 0.9795918367346939,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Movimento contínuo na área de jogo (+24).",
+        "Atividade visual prolongada; possível rally, ainda não validado (+20).",
+        "Continuidade visual elevada (+5).",
+        "Áudio ausente, desativado ou sem baseline; sem bônus.",
+        "Sequência de incrementos observada (+3)."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "SELECTED",
+      "activity_truncated": false,
+      "previous": [
+        3,
+        0
+      ],
+      "current": [
+        4,
+        0
+      ],
+      "clip_id": "8c1dace1de084dd7847c02a62ddc6134"
+    },
+    {
+      "id": "ff69706bd2f63de91ad6d7b9950074c1",
+      "event_pts": 110.0,
+      "start": 85.0,
+      "end": 115.0,
+      "score": 67,
+      "confidence": {
+        "ocr": 0.91,
+        "visual": 0.9795918367346939,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Movimento contínuo na área de jogo (+24).",
+        "Atividade visual prolongada; possível rally, ainda não validado (+20).",
+        "Continuidade visual elevada (+5).",
+        "Áudio ausente, desativado ou sem baseline; sem bônus.",
+        "Sequência de incrementos observada (+3)."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "SELECTED",
+      "activity_truncated": false,
+      "previous": [
+        3,
+        0
+      ],
+      "current": [
+        4,
+        0
+      ],
+      "clip_id": "cb3cd9dc5f504edeac4fda7ebb3c2fea"
+    },
+    {
+      "id": "3f93bb04c7c972428a36b306fcb1397a",
+      "event_pts": 32.0,
+      "start": 7.0,
+      "end": 37.0,
+      "score": 18,
+      "confidence": {
+        "ocr": 0.91,
+        "visual": null,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Evidência visual insuficiente de destaque; áudio/contexto não substituem atividade.",
+        "Áudio ausente, desativado ou sem baseline; sem bônus.",
+        "Sequência de incrementos observada (+3)."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "BELOW_THRESHOLD",
+      "activity_truncated": false,
+      "previous": [
+        2,
+        0
+      ],
+      "current": [
+        3,
+        0
+      ]
+    },
+    {
+      "id": "e37c8e3d38a23f79818a3bc53b17add8",
+      "event_pts": 92.0,
+      "start": 67.0,
+      "end": 97.0,
+      "score": 18,
+      "confidence": {
+        "ocr": 0.91,
+        "visual": null,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Evidência visual insuficiente de destaque; áudio/contexto não substituem atividade.",
+        "Áudio ausente, desativado ou sem baseline; sem bônus.",
+        "Sequência de incrementos observada (+3)."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "BELOW_THRESHOLD",
+      "activity_truncated": false,
+      "previous": [
+        2,
+        0
+      ],
+      "current": [
+        3,
+        0
+      ]
+    },
+    {
+      "id": "467b115f396d72fbc9b1c7ce2867727c",
+      "event_pts": 18.0,
+      "start": 0,
+      "end": 30.0,
+      "score": 15,
+      "confidence": {
+        "ocr": 0.91,
+        "visual": null,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Evidência visual insuficiente de destaque; áudio/contexto não substituem atividade.",
+        "Áudio ausente, desativado ou sem baseline; sem bônus."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "BELOW_THRESHOLD",
+      "activity_truncated": false,
+      "previous": [
+        1,
+        0
+      ],
+      "current": [
+        2,
+        0
+      ]
+    },
+    {
+      "id": "54ea4fe93eecb8292353c9e9cba1b737",
+      "event_pts": 6.0,
+      "start": 0,
+      "end": 30.0,
+      "score": 15,
+      "confidence": {
+        "ocr": 0.88,
+        "visual": null,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Evidência visual insuficiente de destaque; áudio/contexto não substituem atividade.",
+        "Áudio ausente, desativado ou sem baseline; sem bônus."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "BELOW_THRESHOLD",
+      "activity_truncated": false,
+      "previous": [
+        0,
+        0
+      ],
+      "current": [
+        1,
+        0
+      ]
+    },
+    {
+      "id": "2827bef4139e54b0250107bc8f4b4eb8",
+      "event_pts": 66.0,
+      "start": 41.0,
+      "end": 71.0,
+      "score": 15,
+      "confidence": {
+        "ocr": 0.89,
+        "visual": null,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Evidência visual insuficiente de destaque; áudio/contexto não substituem atividade.",
+        "Áudio ausente, desativado ou sem baseline; sem bônus."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "BELOW_THRESHOLD",
+      "activity_truncated": false,
+      "previous": [
+        0,
+        0
+      ],
+      "current": [
+        1,
+        0
+      ]
+    },
+    {
+      "id": "9a1b023e259b3d591c429e8cbf1e4736",
+      "event_pts": 78.0,
+      "start": 53.0,
+      "end": 83.0,
+      "score": 15,
+      "confidence": {
+        "ocr": 0.91,
+        "visual": null,
+        "audio": null
+      },
+      "reasons": [
+        "Mudança de placar confirmada (+15).",
+        "Evidência visual insuficiente de destaque; áudio/contexto não substituem atividade.",
+        "Áudio ausente, desativado ou sem baseline; sem bônus."
+      ],
+      "assessment_version": "highlights-1",
+      "selection": "BELOW_THRESHOLD",
+      "activity_truncated": false,
+      "previous": [
+        1,
+        0
+      ],
+      "current": [
+        2,
+        0
+      ]
+    }
+  ],
+  "clips": [
+    {
+      "id": "cb3cd9dc5f504edeac4fda7ebb3c2fea",
+      "sha256": "1b99c346bcb5f737d414e5daf0cb53816a5eef04806134d99b1b451fea7c8d16",
+      "bytes": 541277,
+      "duration": 30.0
+    },
+    {
+      "id": "8c1dace1de084dd7847c02a62ddc6134",
+      "sha256": "9106207c99ce9a038df9e010544b9463454766b9e7f5fc6a252bc48abc55ffc6",
+      "bytes": 541475,
+      "duration": 30.0
+    }
+  ],
+  "seconds": 36.34299999999985,
+  "direct_twitch_access": false
+}

@@ -1,0 +1,58 @@
+<div class="bot-panel" id="bot-panel">
+  <header class="bot-heading"><div><p class="eyebrow">SEU BOT PARA A LIVE</p><h2>Você joga. O VolleyCuts prepara os cortes.</h2><p>Recepção local, reconhecimento e MP4s para revisar depois da transmissão.</p></div><span class="auto-state" id="bot-state" role="status">Conectando…</span></header>
+  <section class="ops-panel bot-command">
+    <div><h3>Um controle para toda a live</h3><p id="bot-guidance">Conecte a Twitch e salve o perfil de placar antes do primeiro uso.</p></div>
+    <div class="auto-actions"><button id="bot-start" type="button" disabled>INICIAR BOT</button><button id="bot-stop" class="auto-secondary" type="button">PARAR BOT</button></div>
+    <label class="bot-consent"><input id="bot-consent" type="checkbox"> Autorizo a recepção e captura local da minha transmissão para gerar cortes.</label>
+    <p id="bot-feedback" role="status" aria-live="polite"></p>
+  </section>
+  <div class="metrics">
+    <article><small>TWITCH</small><strong id="bot-live">—</strong><span>estado da transmissão</span></article>
+    <article><small>CLIPES GERADOS</small><strong id="bot-generated">0</strong><span id="bot-count-scope">nesta live</span></article>
+    <article><small>CLIPES PENDENTES</small><strong id="bot-pending">0</strong><span>na fila ou em processamento</span></article>
+  </div>
+  <section class="ops-panel"><div class="panel-heading"><h3>Sua Biblioteca</h3><a class="button-link" href="#biblioteca">Abrir Biblioteca</a></div><p>Os MP4s finais ficam fora do buffer circular e mantêm os controles de revisão e download.</p><p id="bot-failure" role="status">Última falha: nenhuma.</p></section>
+  <section class="ops-panel" aria-labelledby="storage-title"><h3 id="storage-title">Armazenamento</h3>
+<p>Escolha onde os clipes automáticos locais serão salvos. Esta preferência é independente dos clipes oficiais da Twitch.</p>
+<p id="storage-current">Consultando pasta…</p><p id="storage-mp4"></p><p id="storage-free"></p>
+<p id="storage-state" role="status" aria-live="polite"></p><p id="storage-last-error"></p>
+<form id="storage-form" class="auto-settings">
+<label for="storage-directory">Pasta dos clipes locais</label><input id="storage-directory" type="text" maxlength="1000" required placeholder="D:\VolleyCuts\Clipes" autocomplete="off">
+<div class="auto-actions"><button id="storage-browse" type="button" class="auto-secondary" disabled>Escolher pasta no Windows</button><button id="storage-save" type="submit" disabled>Salvar destino</button></div>
+<details><summary>Limites do armazenamento local</summary><div class="auto-fields">
+<label>Limite nesta pasta (GB)<input id="storage-limit" type="number" value="5" min="0.0625" max="1024" step="0.0625" required></label>
+<label>Manter livre no HD (GB)<input id="storage-min-free" type="number" value="0.25" min="0" max="64" step="0.0625" required></label>
+</div></details><p id="storage-feedback" role="status" aria-live="polite"></p>
+<p class="auto-small">Os MP4s ficam na subpasta originals do destino escolhido, separados do buffer circular. A pasta pode ser criada ao salvar. Nenhum vídeo é movido ou apagado, e a live não é gravada integralmente. Jobs enviados mantêm seu destino.</p>
+</form></section>
+  <section class="ops-panel"><h3>Volume durante a live</h3><p id="bot-policy">Controle provisório por intervalo, sem detecção automática de partidas.</p><p class="auto-small">A preferência de até 10 clipes por partida está preservada na área avançada. Como as partidas ainda não são delimitadas com confiança, o bot usa intervalos de tempo e continua após cada intervalo. A pontuação atual mede o sinal visual, sem identificar as melhores jogadas esportivas.</p>
+    <details><summary>Preferências de volume</summary><form id="bot-preferences" class="auto-settings"><div class="auto-fields"><label>Intervalo (min)<input id="bot-window" type="number" min="5" max="120" value="30" required></label><label>Envios por intervalo<input id="bot-limit" type="number" min="1" max="10" value="10" required></label></div><button type="submit" class="auto-secondary">Salvar para a próxima live</button><p class="auto-small">Retomar a mesma transmissão preserva os intervalos e a cota já usados.</p></form></details>
+  </section>
+  <p class="auto-small">Configuração inicial e diagnóstico: <a href="#configuracoes">conta Twitch</a> · <a href="#monitoramento">canal e captura</a> · <a href="#visao">perfil do placar</a>. Esses controles ficam na área avançada e não precisam ser ligados separadamente para operar o bot.</p>
+</div>
+
+<section class="ops-panel"><h3>Seleção experimental de destaques</h3>
+<p>Confiança da leitura e pontuação de destaque são medidas diferentes. O movimento indica atividade possível; não identifica ataque, defesa ou rally verdadeiro.</p>
+<p id="bot-analysis-status" role="status">Analisadores aguardando mídia.</p>
+<details><summary>Área de jogo, exclusões e áudio</summary>
+<form id="bot-analysis-form" class="auto-settings">
+<label><input id="bot-visual" type="checkbox" checked> Avaliar atividade visual nos frames existentes</label>
+<label><input id="bot-audio" type="checkbox"> Avaliar energia relativa do áudio (opcional)</label>
+<p>Áudio pode ser desligado durante a live sem parar o bot. Música ou volume alto não provam uma boa jogada.</p>
+<p>Área de jogo em porcentagem da imagem. As regiões do perfil OCR são excluídas automaticamente.</p>
+<div class="auto-fields">
+<label>Esquerda (%)<input id="bot-roi-x" type="number" min="0" max="99" value="0" required></label>
+<label>Topo (%)<input id="bot-roi-y" type="number" min="0" max="99" value="25" required></label>
+<label>Largura (%)<input id="bot-roi-width" type="number" min="1" max="100" value="100" required></label>
+<label>Altura (%)<input id="bot-roi-height" type="number" min="1" max="100" value="75" required></label>
+</div>
+<p>Exclusão adicional opcional: HUD, webcam ou região estática.</p>
+<label><input id="bot-exclude" type="checkbox"> Excluir retângulo adicional</label>
+<div class="auto-fields">
+<label>Esquerda (%)<input id="bot-ex-x" type="number" min="0" max="99" value="0" required></label>
+<label>Topo (%)<input id="bot-ex-y" type="number" min="0" max="99" value="0" required></label>
+<label>Largura (%)<input id="bot-ex-width" type="number" min="1" max="100" value="10" required></label>
+<label>Altura (%)<input id="bot-ex-height" type="number" min="1" max="100" value="10" required></label>
+</div>
+<button type="submit" class="auto-secondary">Salvar análise</button><p id="bot-analysis-feedback" role="status" aria-live="polite"></p>
+</form></details></section>

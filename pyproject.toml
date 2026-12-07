@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "volleycuts"
+version = "0.6.0"
+description = "Local foundation for VolleyCuts"
+requires-python = ">=3.12,<3.13"
+dependencies = ["fastapi==0.115.12", "uvicorn==0.34.2", "httpx==0.28.1", "websockets==15.0.1"]
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.5", "ruff==0.11.10"]
+capture = ["streamlink==8.6.3"]
+vision = ["opencv-python-headless==5.1.0.95", "numpy==2.5.5", "tesserocr==2.13.0"]
+
+[project.scripts]
+volleycuts = "volleycuts.__main__:main"
+
+[tool.setuptools.package-data]
+"volleycuts.web" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

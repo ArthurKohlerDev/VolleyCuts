@@ -1,0 +1,32 @@
+{
+  "runs": [
+    {
+      "file": "regression-full.xml",
+      "total": 513,
+      "passed": 510,
+      "failed": 2,
+      "skipped": 1
+    },
+    {
+      "file": "monitor-final.xml",
+      "total": 45,
+      "passed": 45,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "vod-final.xml",
+      "total": 43,
+      "passed": 43,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "distinct_passed": 515,
+  "distinct_skipped": 1,
+  "unresolved_failures": [],
+  "resolved_failures": [
+    "tests.integration.test_monitor::test_migration_preserves_existing_unrelated_data",
+    "tests.integration.test_monitor::test_migration_version_and_no_future_tables"
+  ]
+}
