@@ -1,5 +1,15 @@
 # Missões e critérios de aceite
 
+## Missão 09.8 — memória de avaliações e aprendizado local
+
+**Em revisão; implementação isolada, sem migração do banco em uso, homologação com clipes
+reais ou merge.** Memória SQLite aditiva (schema 16), um exemplo por clipe com histórico
+de correção, avaliação opcional por nota/categorias/jogada perdida e modelo adaptativo
+opcional para VOD com validação leave-one-VOD-out, ativação manual e retorno ao baseline.
+Aprovar/rejeitar continua em um clique; o motor LIVE e a análise VOD ativa não foram
+alterados. Testes sintéticos: 385 unitários e 168 de integração aprovados. Limites,
+roteiro e evidências: [MISSION_09_8.md](MISSION_09_8.md).
+
 ## Complemento 09.7.1 — acesso direto à VOD pública
 
 **Em revisão; PR #16 em rascunho, sem homologação ou integração.** Prova técnica real

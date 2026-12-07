@@ -19,6 +19,10 @@
     CANCELLED:'Cancelado'
   };
   const reviewLabels = {PENDING_REVIEW:'Aguardando revisão', APPROVED:'Aprovado', REJECTED:'Rejeitado'};
+  const learningCategories = [
+    ['BOM_RALLY','Bom rally'],['PONTO_RELEVANTE','Ponto relevante'],['SEM_ACAO','Sem ação'],
+    ['PLACAR_ERRADO','Placar lido errado'],['CORTE_RUIM','Corte ruim'],['OUTRO','Outro']
+  ];
   const errorLabels = {local_storage_unavailable:'HD indisponível; reconecte a unidade. Nenhum redirecionamento foi feito.',local_storage_volume_changed:'A unidade foi trocada; reconecte o HD correto.',local_storage_low_space:'Espaço livre insuficiente; confira Armazenamento em Meu bot.',local_storage_limit_reached:'Limite local atingido; confira Armazenamento em Meu bot.',local_storage_not_writable:'Sem acesso de gravação; confira a pasta e as permissões.',local_storage_permission_denied:'Permissão de gravação negada; escolha uma pasta gravável.',local_storage_changed:'O destino mudou durante o envio; confira o armazenamento.',
     request_expired:'Solicitação expirou antes da criação',
     uncertain_create:'Resultado da solicitação oficial incerto; não será repetida automaticamente',
@@ -212,11 +216,66 @@
   }
   function assessmentLabel(item){const a=item.automation;return a?(a.assessment_version==='highlights-1'?'Destaque experimental ':'Confiança técnica anterior ')+(a.score??'—'):'';}
   function confidenceLabel(item){const c=item.automation?.signal_confidence;if(!c)return '';return Object.entries(c).map(([key,value])=>({ocr:'Confiança OCR',visual:'Continuidade visual',audio:'Cobertura de áudio'})[key]+': '+(value===null?'indisponível':Math.round(value*100)+'%')).join(' · ');}
+  function reviewForm(item) {
+    const wrapper=element('div','clip-review-form');
+    wrapper.appendChild(element('p','clip-eyebrow','AVALIAÇÃO DETALHADA · OPCIONAL'));
+    wrapper.appendChild(element('p','clip-helper','A decisão de um clique acima já foi salva. Aqui você pode corrigir a nota, marcar categorias ou registrar o horário de uma jogada perdida sem criar outro exemplo.'));
+    const memory=item.learning||{};
+    wrapper.appendChild(element('p','clip-helper','A decisão de um clique acima já foi salva. Aqui você pode corrigir a decisão, a nota, as categorias ou registrar o horário de uma jogada perdida sem criar outro exemplo.'));
+    const decisionRow=element('div','clip-review-decision');decisionRow.appendChild(element('span','clip-helper','Decisão: '));
+    const decisionInputs=[];
+    for(const [value,label] of [['APPROVED','Aprovado'],['REJECTED','Rejeitado']]){
+      const option=element('label','clip-check');
+      const input=element('input');input.type='radio';input.name='clip-decision';input.value=value;input.checked=item.approval===value;
+      option.appendChild(input);option.appendChild(element('span','',label));decisionRow.appendChild(option);decisionInputs.push(input);
+    }
+    wrapper.appendChild(decisionRow);
+    const ratingRow=element('div','clip-review-rating');ratingRow.appendChild(element('span','clip-helper','Nota: '));
+    const ratingInputs=[];
+    for(let value=1;value<=5;value++){
+      const label=element('label','clip-star');
+      const input=element('input');input.type='radio';input.name='clip-rating';input.value=String(value);input.checked=memory.rating===value;
+      label.appendChild(input);label.appendChild(element('span','',value+'★'));ratingRow.appendChild(label);ratingInputs.push(input);
+    }
+    wrapper.appendChild(ratingRow);
+    const categoryRow=element('div','clip-review-categories');categoryRow.appendChild(element('span','clip-helper','Categorias: '));
+    const categoryInputs=[];
+    const selected=Array.isArray(memory.categories)?memory.categories:[];
+    for(const [value,label] of learningCategories){
+      const option=element('label','clip-check');
+      const input=element('input');input.type='checkbox';input.value=value;input.checked=selected.includes(value);
+      option.appendChild(input);option.appendChild(element('span','',label));categoryRow.appendChild(option);categoryInputs.push(input);
+    }
+    wrapper.appendChild(categoryRow);
+    const noteLabel=element('label','clip-review-field','Observação opcional');
+    const notes=element('input');notes.type='text';notes.maxLength=500;notes.value=memory.notes||'';noteLabel.appendChild(notes);wrapper.appendChild(noteLabel);
+    const missedLabel=element('label','clip-review-field','Jogada perdida dentro deste corte (segundos)');
+    const missed=element('input');missed.type='number';missed.min='0';missed.step='0.1';missed.value=memory.missed_rally_offset==null?'':String(memory.missed_rally_offset);missedLabel.appendChild(missed);wrapper.appendChild(missedLabel);
+    const save=element('button','clip-primary','Salvar avaliação');
+    save.type='button';save.disabled=actionBusy;
+    save.addEventListener('click',async()=>{
+      if(actionBusy)return;actionBusy=true;save.disabled=true;showActionMessage('');
+      const chosen=ratingInputs.find(input=>input.checked);
+      const chosenDecision=decisionInputs.find(input=>input.checked);
+      const body={
+        decision:chosenDecision?chosenDecision.value:item.approval,
+        rating:chosen?Number(chosen.value):null,
+        categories:categoryInputs.filter(input=>input.checked).map(input=>input.value),
+        notes:notes.value.trim()||null,
+        missed_rally_offset:missed.value===''?null:Number(missed.value),
+      };
+      try{await api('/api/v1/clips/'+encodeURIComponent(item.id)+'/review','POST',body);showActionMessage('Avaliação detalhada salva.');await refreshLibrary();}
+      catch(error){showActionMessage(error.message||'Avaliação indisponível.');}
+      finally{actionBusy=false;lastDetailKey='';render();}
+    });
+    wrapper.appendChild(save);
+    return wrapper;
+  }
   function renderDetails(item) {
     if(!item){detail.hidden=true;currentDetailId=null;lastDetailKey='';return;}
     detail.hidden=false;
     if(currentDetailId!==item.id){stopPlayback();currentDetailId=item.id;lastDetailKey='';}
-    const detailKey=JSON.stringify([item.id,item.title,item.origin,item.state,item.approval,item.session_id,dateValue(item),duration(item),item.error_category,item.file_size,item.metadata_ready,item.download_requested,item.automation]);
+    const detailKey=JSON.stringify([item.id,item.title,item.origin,item.state,item.approval,item.session_id,dateValue(item),duration(item),item.error_category,item.file_size,item.metadata_ready,item.download_requested,item.automation,item.learning]);
     if(detailKey===lastDetailKey)return;
     lastDetailKey=detailKey;
     setText('clip-detail-source',(sourceLabels[item.origin]||'Origem indisponível')+(item.vod?' · início '+formatDuration(item.vod.start)+(item.vod.vod_id?' · ID '+item.vod.vod_id:''):''));
@@ -235,6 +294,7 @@
       actions.appendChild(actionButton('Aprovar','approve',item,true));
       actions.appendChild(actionButton('Rejeitar','reject',item));
     }
+    if(item.state==='READY'&&(item.approval==='APPROVED'||item.approval==='REJECTED'))actions.appendChild(reviewForm(item));
     if(item.origin==='TWITCH_OFFICIAL'&&item.twitch_id&&(item.state==='FAILED'||(item.state==='WAITING_TWITCH'&&item.metadata_ready&&!item.download_requested)))actions.appendChild(actionButton('Solicitar download local','retry-download',item));
   }
   function render() {

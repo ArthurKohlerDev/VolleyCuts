@@ -40,6 +40,9 @@ from volleycuts.web.bot import bot_router
 from volleycuts.web.local_storage import storage_router
 from volleycuts.vod.service import VodService
 from volleycuts.web.vod import vod_router
+from volleycuts.learning.repository import LearningRepository
+from volleycuts.learning.service import LearningService
+from volleycuts.web.learning import learning_router
 
 
 class SafeFastAPI(FastAPI):
@@ -112,6 +115,7 @@ def create_app(
         automation,
         BotRepository(config.data_dir / "volleycuts.sqlite3"),
     )
+    learning = LearningService(LearningRepository(config.data_dir / "volleycuts.sqlite3"))
     vod = VodService(
         local_clips,
         vision.repo,
@@ -123,6 +127,7 @@ def create_app(
             or automation.repo.config()["enabled"]
             or bool(local_clips.jobs.active())
         ),
+        learning=learning,
     )
     resource_lock = asyncio.Lock()
 
@@ -179,7 +184,7 @@ def create_app(
         router_for(session, config.port, lambda: supervisor.stop(reason="account_disconnected"))
     )
     app.include_router(monitor_router(supervisor))
-    app.include_router(router_for_clips(clip_manager))
+    app.include_router(router_for_clips(clip_manager, learning))
     app.state.local_clips = local_clips
     app.include_router(storage_router(local_clips))
     app.include_router(capture_router(capture_service, local_clips))
@@ -188,9 +193,19 @@ def create_app(
     app.state.score_automation = automation
     app.state.bot = bot
     app.state.vod = vod
+    app.state.learning = learning
+
+    def learning_busy():
+        return (
+            vod.active
+            or bot.requested
+            or capture_service.state in {"STARTING", "CAPTURING", "RECONNECTING", "STOPPING"}
+        )
+
     app.include_router(vod_router(vod, session))
     app.include_router(bot_router(bot))
     app.include_router(score_automation_router(automation, lambda: bot.requested))
+    app.include_router(learning_router(learning, learning_busy))
 
     @app.middleware("http")
     async def local_security(request: StarletteRequest, call_next):
@@ -206,6 +221,7 @@ def create_app(
                 "/api/v1/score-automation/",
                 "/api/v1/bot/",
                 "/api/v1/vod/",
+                "/api/v1/learning/",
             )
         ):
             expected = "127.0.0.1" if config.port == 80 else f"127.0.0.1:{config.port}"
@@ -241,6 +257,7 @@ def create_app(
                     "/api/v1/capture/",
                     "/api/v1/vision/",
                     "/api/v1/score-automation/",
+                    "/api/v1/learning/",
                 )
             )
         ):
@@ -260,6 +277,7 @@ def create_app(
                 "/api/v1/monitor/",
                 "/api/v1/clips/local-storage",
                 "/api/v1/vod/",
+                "/api/v1/learning/",
             )
         )
         if resource_mutation:
@@ -286,6 +304,7 @@ def create_app(
                 "/api/v1/score-automation/",
                 "/api/v1/bot/",
                 "/api/v1/vod/",
+                "/api/v1/learning/",
             )
         ):
             response.headers["Cache-Control"] = "no-store"

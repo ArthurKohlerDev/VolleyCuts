@@ -1,5 +1,6 @@
 from dataclasses import replace
 from html.parser import HTMLParser
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -28,8 +29,16 @@ def test_shell_preserves_controls_and_serves_only_allowed_static_files(tmp_path)
     with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
         page = client.get("/")
         assert page.status_code == 200
+        learning = (
+            Path(__file__).resolve().parents[2]
+            / "src"
+            / "volleycuts"
+            / "web"
+            / "static"
+            / "learning.html"
+        ).read_text(encoding="utf-8")
         expected, actual = IDs(), IDs()
-        expected.feed(PAGE + MONITOR_UI + CLIPS_UI + CAPTURE_UI + VISION_UI)
+        expected.feed(PAGE + MONITOR_UI + CLIPS_UI + CAPTURE_UI + VISION_UI + learning)
         actual.feed(page.text)
         assert set(expected.ids) <= set(actual.ids)
         assert len(actual.ids) == len(set(actual.ids))
@@ -38,6 +47,7 @@ def test_shell_preserves_controls_and_serves_only_allowed_static_files(tmp_path)
             "monitoramento",
             "automaticos",
             "biblioteca",
+            "memoria",
             "visao",
             "historico",
             "configuracoes",
@@ -51,6 +61,8 @@ def test_shell_preserves_controls_and_serves_only_allowed_static_files(tmp_path)
             "clips.js",
             "automation.css",
             "automation.js",
+            "learning.css",
+            "learning.js",
         ):
             response = client.get("/static/" + asset)
             assert response.status_code == 200

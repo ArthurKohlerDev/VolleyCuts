@@ -20,6 +20,7 @@ def render_layout(auth: str, monitor: str, clips: str, capture: str, vision: str
         ("monitoramento", "Monitoramento", "pulse"),
         ("automaticos", "Clipes automáticos", "pulse"),
         ("biblioteca", "Biblioteca", "library"),
+        ("memoria", "Memória do bot", "pulse"),
         ("visao", "Reconhecimento visual", "eye"),
         ("historico", "Histórico", "clock"),
         ("configuracoes", "Configurações", "settings"),
@@ -52,6 +53,7 @@ def render_layout(auth: str, monitor: str, clips: str, capture: str, vision: str
         "dashboard": dashboard,
         "monitoramento": overview + monitor_content + fragment(capture),
         "biblioteca": fragment(clips),
+        "memoria": (static / "learning.html").read_text(encoding="utf-8"),
         "automaticos": (static / "automation.html").read_text(encoding="utf-8"),
         "visao": fragment(vision),
         "historico": history,
@@ -61,6 +63,6 @@ def render_layout(auth: str, monitor: str, clips: str, capture: str, vision: str
         f'<section class="page" id="page-{name}" aria-labelledby="title-{name}" hidden><h1 class="page-title" id="title-{name}">{label}</h1><div class="card">{panels[name]}</div></section>'
         for name, label, _ in navigation
     )
-    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VolleyCuts</title><link rel="stylesheet" href="/static/ui.css"><link rel="stylesheet" href="/static/operations.css"><link rel="stylesheet" href="/static/clips.css"><link rel="stylesheet" href="/static/automation.css"><link rel="stylesheet" href="/static/bot.css"><script src="/static/coordinator.js"></script></head><body>
+    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VolleyCuts</title><link rel="stylesheet" href="/static/ui.css"><link rel="stylesheet" href="/static/operations.css"><link rel="stylesheet" href="/static/clips.css"><link rel="stylesheet" href="/static/automation.css"><link rel="stylesheet" href="/static/bot.css"><link rel="stylesheet" href="/static/learning.css"><script src="/static/coordinator.js"></script></head><body>
     <a class="skip" href="#main">Ir para o conteúdo</a><aside class="sidebar"><div class="brand"><img src="/static/volleycuts-icon.png" alt=""><div><strong>VolleyCuts</strong><small>ESTÚDIO DE CLIPES</small></div></div><div class="nav-label">WORKSPACE</div><nav aria-label="Navegação principal">{links}</nav><div class="sidebar-foot">VolleyCuts <span id="side-version">—</span><br><small>Seu estúdio local</small></div></aside>
-    <div class="shell"><header class="topbar"><div><span class="eyebrow">SEU WORKSPACE</span><div class="top-title">VolleyCuts <span>/</span> <span id="current-page">Dashboard</span></div></div><div class="status-row" aria-label="Estados dos serviços"><span class="status" id="header-auth">Twitch: carregando…</span><span class="status" id="header-live">Live: carregando…</span><span class="status" id="header-capture">Captura: carregando…</span><span class="version" id="header-version">v—</span></div></header><main id="main" tabindex="-1">{sections}</main></div><script src="/static/ui.js"></script><script src="/static/operations.js"></script><script src="/static/clips.js"></script><script src="/static/automation.js"></script><script src="/static/bot.js"></script><script src="/static/storage.js"></script><script src="/static/vod.js"></script></body></html>"""
+    <div class="shell"><header class="topbar"><div><span class="eyebrow">SEU WORKSPACE</span><div class="top-title">VolleyCuts <span>/</span> <span id="current-page">Dashboard</span></div></div><div class="status-row" aria-label="Estados dos serviços"><span class="status" id="header-auth">Twitch: carregando…</span><span class="status" id="header-live">Live: carregando…</span><span class="status" id="header-capture">Captura: carregando…</span><span class="version" id="header-version">v—</span></div></header><main id="main" tabindex="-1">{sections}</main></div><script src="/static/ui.js"></script><script src="/static/operations.js"></script><script src="/static/clips.js"></script><script src="/static/automation.js"></script><script src="/static/bot.js"></script><script src="/static/learning.js"></script><script src="/static/storage.js"></script><script src="/static/vod.js"></script></body></html>"""

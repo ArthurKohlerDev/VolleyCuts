@@ -14,6 +14,20 @@
 
 # Changelog
 
+## Não lançado — Missão 09.8 (experimental, em revisão)
+
+- Memória SQLite aditiva (schema 16) para avaliações humanas, revisões, modelos, estado
+  ativo e anotações manuais de rally; `highlight_reviews` e registros anteriores preservados.
+- Aprovar/rejeitar mantido em um clique, com nota 1–5, categorias, observação e horário de
+  jogada perdida opcionais; correção atualiza um único exemplo e mantém histórico.
+- Modelo adaptativo opcional somente para VOD, regressão logística local com ajuste
+  limitado a −20…+20, versão congelada por job, validação leave-one-VOD-out e ativação
+  manual condicionada a 8 aprovados, 8 rejeitados, 3 VODs e resultado não inferior ao
+  baseline. Retorno ao baseline não apaga clipes nem avaliações.
+- Página “Memória do bot” e controles de revisão na Biblioteca; motor LIVE, sessão ativa e
+  banco em uso não foram alterados. Testes sintéticos: 385 unitários e 168 de integração
+  aprovados; nenhuma melhoria esportiva real homologada.
+
 ## Não lançado — Complemento 09.7.1 (em revisão)
 
 - Acesso direto a VOD pública autorizada via Streamlink fixado, transporte restrito com

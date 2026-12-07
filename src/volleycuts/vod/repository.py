@@ -113,11 +113,30 @@ class VodRepository(ClipRepository):
         evidence = {
             "job_id": job["id"],
             "vod_id": job.get("vod_id"),
+            "profile_id": job.get("profile_id") or candidate.get("profile_id"),
+            "profile": job.get("profile"),
             "start": candidate["start"],
             "score": candidate["score"],
+            "original_score": candidate.get("original_score", candidate["score"]),
+            "baseline_score": candidate.get("baseline_score", candidate["score"]),
+            "adjustment": candidate.get("adjustment", 0),
+            "model_reasons": candidate.get("model_reasons", []),
+            "model_version": candidate.get("model_version")
+            or (
+                (job.get("learning_model") or {}).get("version")
+                if isinstance(job.get("learning_model"), dict)
+                else None
+            ),
             "signal_confidence": candidate["confidence"],
             "reasons": candidate["reasons"],
-            "assessment_version": "highlights-1",
+            "signals": candidate.get("signals", {}),
+            "activity_start": candidate.get("activity_start"),
+            "activity_duration": candidate.get("activity_duration"),
+            "activity_truncated": candidate.get("activity_truncated") is True,
+            "feature_version": candidate.get("feature_version", 1),
+            "previous": candidate.get("previous"),
+            "current": candidate.get("current"),
+            "assessment_version": candidate.get("assessment_version", "highlights-1"),
         }
         with closing(self._connect()) as db, db:
             db.execute(

@@ -219,3 +219,28 @@ reaplicada como `26034604ea0e1d1fde4fda747d693336bf91f12d` sobre 08.1), necessá
 contrato existente de reserva. PRs anteriores não são alterados. A consequência é uma
 ponte funcional comprovada em fonte sintética; calibração e transmissão real continuam
 pendentes. Nenhum dado privado ou dependência nova é introduzido.
+
+## D24 — 09.8: memória de avaliações e modelo adaptativo (2026-12-06)
+
+Contexto: as avaliações humanas da Biblioteca e da análise VOD precisam alimentar uma
+memória persistente e um aprendizado local opcional, sem tornar o bot autônomo nem
+confundir confiança de OCR com qualidade esportiva. Alternativas: treinar um modelo
+pesado ou publicar automaticamente; usar somente `highlight_reviews`; ou manter um
+registro aditivo e um reranqueador simples.
+
+Decisão: adotar schema 16 aditivo, com um único exemplo por clipe, histórico de correções,
+modelos versionados, estado ativo e anotações manuais de rally. Aprovar/rejeitar continua
+em um clique; nota 1–5, categorias e horário de jogada perdida são opcionais. O modelo é
+uma regressão logística em Python puro, com ajuste limitado a −20…+20 pontos, aplicado
+somente a VOD antes do ranking global existente. Treino usa validação leave-one-VOD-out e
+`precision@10/@20`; a ativação exige 8 aprovados, 8 rejeitados, 3 VODs diferentes e
+recomendação não inferior ao baseline. A versão é congelada no início de cada job, e
+treinar/ativar/reverter é bloqueado durante análise VOD ou bot LIVE. Avaliações LIVE e
+clipes sem sinais ficam como legado e não treinam o modelo. O baseline `highlights-1`
+continua o padrão e pode ser restaurado sem apagar clipes, avaliações ou modelos.
+
+Consequências: o ganho só pode ser afirmado após avaliação em amostra anotada por VOD;
+amostras pequenas são inconclusivas. A migração real do banco em uso exige backup e
+autorização. Nenhuma dependência nova, publicação externa ou alteração do motor LIVE é
+introduzida.
+

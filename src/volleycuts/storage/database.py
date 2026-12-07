@@ -2,6 +2,7 @@
 
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -447,4 +448,71 @@ def initialize_database(data_dir: Path) -> Path:
                         evidence TEXT NOT NULL, PRIMARY KEY(job_id,sequence)
                     )""")
                     connection.execute("PRAGMA user_version=15")
+            version = 15
+        if version == 15:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute("PRAGMA user_version").fetchone()[0] == 15:
+                    # Additive memory for human reviews and optional local reranking.
+                    connection.execute("""CREATE TABLE IF NOT EXISTS learning_examples (
+                        id INTEGER PRIMARY KEY, clip_id TEXT NOT NULL UNIQUE,
+                        job_id TEXT, vod_id TEXT, source TEXT NOT NULL,
+                        profile_id TEXT, profile_snapshot_json TEXT,
+                        classifier_version TEXT NOT NULL,
+                        feature_version INTEGER NOT NULL DEFAULT 1,
+                        original_score INTEGER, original_reasons_json TEXT,
+                        signals_json TEXT, activity_start REAL, activity_duration REAL,
+                        activity_truncated INTEGER, confidence_json TEXT,
+                        decision TEXT NOT NULL CHECK(decision IN ('APPROVED','REJECTED')),
+                        rating INTEGER CHECK(rating IS NULL OR (rating BETWEEN 1 AND 5)),
+                        categories_json TEXT NOT NULL DEFAULT '[]', notes TEXT,
+                        missed_rally_offset REAL,
+                        revision INTEGER NOT NULL DEFAULT 1,
+                        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_learning_decision ON learning_examples(decision)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_learning_vod ON learning_examples(vod_id)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_learning_updated ON learning_examples(updated_at)"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS learning_example_revisions (
+                        id INTEGER PRIMARY KEY, clip_id TEXT NOT NULL,
+                        revision INTEGER NOT NULL, snapshot_json TEXT NOT NULL,
+                        decision TEXT NOT NULL, changed_at TEXT NOT NULL
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_learning_revision_clip ON learning_example_revisions(clip_id,revision)"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS learning_models (
+                        id INTEGER PRIMARY KEY, model_id TEXT NOT NULL UNIQUE,
+                        kind TEXT NOT NULL, version TEXT NOT NULL,
+                        params_json TEXT NOT NULL, metrics_json TEXT NOT NULL,
+                        status TEXT NOT NULL, created_at TEXT NOT NULL,
+                        activated_at TEXT, retired_at TEXT, notes TEXT
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_learning_model_created ON learning_models(created_at)"
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS learning_state (
+                        id INTEGER PRIMARY KEY CHECK(id=1),
+                        active_model_id TEXT, updated_at TEXT NOT NULL,
+                        last_message TEXT
+                    )""")
+                    connection.execute(
+                        "INSERT OR IGNORE INTO learning_state(id,active_model_id,updated_at) VALUES(1,NULL,?)",
+                        (datetime.now(timezone.utc).isoformat(),),
+                    )
+                    connection.execute("""CREATE TABLE IF NOT EXISTS rally_annotations (
+                        id INTEGER PRIMARY KEY, clip_id TEXT NOT NULL,
+                        offset_seconds REAL NOT NULL, kind TEXT NOT NULL,
+                        note TEXT, created_at TEXT NOT NULL
+                    )""")
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_rally_clip ON rally_annotations(clip_id,created_at)"
+                    )
+                    connection.execute("PRAGMA user_version=16")
     return path

@@ -1,0 +1,63 @@
+<div class="learning-memory" id="learning-memory">
+  <header class="clip-heading">
+    <p class="clip-eyebrow">WORKSPACE / MEMÓRIA</p>
+    <h2 class="clip-heading-title">Memória do bot</h2>
+    <p class="clip-heading-copy">Suas avaliações ficam salvas localmente. O modelo adaptativo é opcional, afeta somente VODs e nunca substitui os filtros de placar, movimento ou armazenamento.</p>
+    <p id="learning-summary" class="clip-count" aria-live="polite">Carregando memória…</p>
+    <div class="clip-summary" role="group" aria-label="Contagens de avaliações registradas">
+      <span class="clip-stat"><strong id="learning-approved">—</strong><span>aprovados</span></span>
+      <span class="clip-stat"><strong id="learning-rejected">—</strong><span>rejeitados</span></span>
+      <span class="clip-stat"><strong id="learning-vods">—</strong><span>VODs diferentes</span></span>
+      <span class="clip-stat"><strong id="learning-total">—</strong><span>exemplos totais</span></span>
+      <span class="clip-stat"><strong id="learning-rated">—</strong><span>com nota</span></span>
+      <span class="clip-stat"><strong id="learning-live">—</strong><span>do modo LIVE</span></span>
+      <span class="clip-stat"><strong id="learning-legacy">—</strong><span>legado sem sinais v2</span></span>
+    </div>
+  </header>
+
+  <p class="clip-alert" id="learning-alert" role="status" aria-live="polite" hidden></p>
+  <p class="clip-action-message" id="learning-message" role="status" aria-live="polite" hidden></p>
+
+  <section class="learning-grid">
+    <article class="learning-card">
+      <h3>Prontidão para aprender</h3>
+      <p id="learning-readiness" class="clip-helper">Calculando…</p>
+      <ul id="learning-progress" class="learning-progress"></ul>
+      <p class="clip-helper">O treino só é liberado após 8 aprovados, 8 rejeitados e 3 VODs diferentes com sinais da versão 2. Avaliações ausentes não contam como rejeição.</p>
+    </article>
+
+    <article class="learning-card">
+      <h3>Modelo em uso</h3>
+      <p id="learning-active-version" class="learning-version">Modelo base <code>highlights-1</code></p>
+      <p id="learning-active-status" class="clip-helper">Nenhum modelo adaptativo está ativo.</p>
+      <div class="learning-actions">
+        <button type="button" id="learning-train" class="clip-secondary">Treinar com avaliações</button>
+        <button type="button" id="learning-activate" class="clip-primary">Ativar último modelo</button>
+        <button type="button" id="learning-revert" class="clip-secondary">Voltar ao modelo base</button>
+      </div>
+      <p class="clip-helper">Treinar e ativar ficam bloqueados durante uma análise de VOD ou enquanto o bot LIVE estiver em execução. O ajuste é limitado a −20…+20 pontos.</p>
+    </article>
+
+    <article class="learning-card">
+      <h3>Comparação com o baseline</h3>
+      <p id="learning-comparison" class="clip-helper">Ainda não há modelo treinado.</p>
+      <p id="learning-caveat" class="clip-helper">Nenhuma melhoria é afirmada sem validação por VOD. Amostras pequenas são marcadas como inconclusivas.</p>
+    </article>
+  </section>
+
+  <section class="learning-section">
+    <h3>Categorias usadas nas avaliações</h3>
+    <div id="learning-categories" class="learning-categories"></div>
+  </section>
+
+  <section class="learning-section">
+    <h3>Histórico de modelos</h3>
+    <div id="learning-models" class="learning-table"></div>
+  </section>
+
+  <section class="learning-section">
+    <h3>Avaliações recentes</h3>
+    <p class="clip-helper">A Biblioteca continua com Aprovar/Rejeitar em um clique. Nota, categorias, observações e horário de jogada perdida são opcionais.</p>
+    <div id="learning-recent" class="learning-table"></div>
+  </section>
+</div>

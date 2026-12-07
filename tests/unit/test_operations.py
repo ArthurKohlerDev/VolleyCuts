@@ -62,6 +62,25 @@ def test_clip_library_synthetic_filters_actions_and_playback():
     assert result.returncode == 0, result.stderr
 
 
+def test_learning_memory_panel_trains_activates_and_reverts():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is required for learning memory JavaScript tests")
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            node,
+            str(root / "tests" / "unit" / "ui_learning.cjs"),
+            str(root / "src" / "volleycuts" / "web" / "static" / "learning.js"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_automation_panel_explicit_controls_matches_and_recovery_states():
     node = shutil.which("node")
     if node is None:

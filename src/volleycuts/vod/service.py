@@ -68,10 +68,20 @@ def select_global(candidates, limit):
 
 
 class VodService:
-    def __init__(self, local_clips, vision_repo, *, busy=lambda: False, tools=None, processor=None):
+    def __init__(
+        self,
+        local_clips,
+        vision_repo,
+        *,
+        busy=lambda: False,
+        tools=None,
+        processor=None,
+        learning=None,
+    ):
         self.local = local_clips
         self.vision_repo = vision_repo
         self.repo = VodRepository(local_clips.clips.path)
+        self.learning = learning
         self.busy = busy
         self.tools = tools
         self.processor_factory = processor or OCRProcess
@@ -180,6 +190,9 @@ class VodService:
                     highlights = self.vision_repo.config().highlights.model_copy(
                         update={"audio_enabled": False}
                     )
+                    learning_model = (
+                        self.learning.snapshot_model() if self.learning else None
+                    )
                     identity = [
                         str(Path(source).resolve()),
                         source_stat,
@@ -189,6 +202,7 @@ class VodService:
                         limit,
                         duration,
                         VERSION,
+                        learning_model,
                     ]
                     fingerprint = hashlib.sha256(
                         json.dumps(identity, sort_keys=True).encode()
@@ -199,7 +213,9 @@ class VodService:
                             "source": str(Path(source).absolute()),
                             "source_stat": source_stat,
                             "profile": profile.model_dump(),
+                            "profile_id": profile.id,
                             "highlights": highlights.model_dump(),
+                            "learning_model": learning_model,
                             "vod_id": vod_id,
                             "title": "MP4 local autorizado",
                             "origin": "VOD_LOCAL",
@@ -273,6 +289,9 @@ class VodService:
                 highlights = self.vision_repo.config().highlights.model_copy(
                     update={"audio_enabled": False}
                 )
+                learning_model = (
+                    self.learning.snapshot_model() if self.learning else None
+                )
                 identity = [
                     "twitch-public-1",
                     identifier,
@@ -281,6 +300,7 @@ class VodService:
                     limit,
                     duration,
                     VERSION,
+                    learning_model,
                 ]
                 fingerprint = hashlib.sha256(
                     json.dumps(identity, sort_keys=True).encode()
@@ -294,7 +314,9 @@ class VodService:
                         title=details.get("title", "VOD Twitch"),
                         duration=details["duration"],
                         profile=profile.model_dump(),
+                        profile_id=profile.id,
                         highlights=highlights.model_dump(),
+                        learning_model=learning_model,
                         limit=limit,
                         clip_duration=duration,
                         root=str(root),
@@ -394,14 +416,22 @@ class VodService:
             group_start, group_end = bounds or (0, duration)
             length = min(group_end - group_start, job["clip_duration"])
             clip_start = max(group_start, min(group_end - length, event.pts - before))
+            visual = evidence.get("visual") if isinstance(evidence, dict) else {}
+            visual = visual if isinstance(visual, dict) else {}
             candidate = {
                 "id": event.id,
                 "event_pts": event.pts,
                 "start": clip_start,
                 "end": clip_start + length,
                 "score": assessment.score,
+                "original_score": assessment.score,
                 "confidence": assessment.confidence,
                 "reasons": list(assessment.reasons),
+                "signals": evidence,
+                "activity_start": assessment.activity_start,
+                "activity_duration": visual.get("duration_seconds"),
+                "feature_version": 2,
+                "profile_id": job.get("profile_id"),
                 "assessment_version": VERSION,
                 "selection": "PENDING",
                 "activity_truncated": truncated,
@@ -416,10 +446,22 @@ class VodService:
         job["state"] = "RANKING"
         self.repo.update_job(job)
         candidates = self.repo.candidates(job["id"])
+        learning_model = job.get("learning_model")
+        if isinstance(learning_model, dict) and learning_model.get("params"):
+            from volleycuts.learning.model import apply_to_candidate
+
+            for candidate in candidates:
+                apply_to_candidate(candidate, learning_model["params"])
         selected = select_global(candidates, job["limit"])
         for candidate in candidates:
             self.repo.candidate_result(job["id"], candidate)
-        job.update(selected=len(selected), state="RENDERING")
+        job.update(
+            selected=len(selected),
+            state="RENDERING",
+            learning_model_version=(learning_model or {}).get("version")
+            if isinstance(learning_model, dict)
+            else None,
+        )
         self.repo.update_job(job)
         return selected
 

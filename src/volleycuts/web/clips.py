@@ -5,6 +5,7 @@ import os
 import re
 import json
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -13,6 +14,7 @@ from pydantic import BaseModel, Field
 from volleycuts.clips.manager import ClipError
 from volleycuts.clips.winfiles import ManagedRead, UnsafePathError, managed_directories
 from volleycuts.clips.local_storage import volume_serial
+from volleycuts.learning.repository import LearningError
 from volleycuts.storage.local_clips import LocalStorageError
 from volleycuts.storage.render_jobs import RenderJobRepository
 
@@ -33,6 +35,14 @@ class CreateInput(BaseModel):
     title: str = Field(default="", max_length=140)
 
 
+class ReviewInput(BaseModel):
+    decision: Literal["APPROVED", "REJECTED"]
+    rating: int | None = Field(default=None, ge=1, le=5, strict=True)
+    categories: list[str] | None = Field(default=None, max_length=8)
+    notes: str | None = Field(default=None, max_length=500)
+    missed_rally_offset: float | None = Field(default=None, ge=0, le=86400)
+
+
 def public(row: dict | None) -> dict | None:
     if row is None:
         return None
@@ -40,7 +50,7 @@ def public(row: dict | None) -> dict | None:
     return {key: value for key, value in row.items() if key not in hidden}
 
 
-def router_for_clips(manager):
+def router_for_clips(manager, learning=None):
     router = APIRouter()
 
     def with_automation(rows):
@@ -50,6 +60,9 @@ def router_for_clips(manager):
         if result:
             metadata = AutomationRepository(manager.repo.path).clip_metadata(
                 [row["id"] for row in result]
+            )
+            memory = (
+                learning.examples_for([row["id"] for row in result]) if learning else {}
             )
             for row in result:
                 row["automation"] = metadata.get(row["id"])
@@ -66,7 +79,17 @@ def router_for_clips(manager):
                         if row["origin"] == "VOD_TWITCH"
                         else "VOD local autorizada",
                     }
+                row["learning"] = memory.get(row["id"])
         return result
+
+    def record(clip_id, decision, **options):
+        if learning is None:
+            return
+        try:
+            learning.record_review(clip_id, decision, **options)
+        except LearningError:
+            # Review memory must never turn a successful approval into a failed request.
+            return
 
     @router.get("/api/v1/clips/config")
     async def config():
@@ -147,7 +170,8 @@ def router_for_clips(manager):
             clip_id, "APPROVED"
         ):
             return JSONResponse(status_code=409, content={"detail": "Clipe indisponível"})
-        return {"clip": public(manager.repo.get(clip_id))}
+        record(clip_id, "APPROVED")
+        return {"clip": with_automation([manager.repo.get(clip_id)])[0]}
 
     @router.post("/api/v1/clips/{clip_id}/reject")
     async def reject(clip_id: str):
@@ -155,7 +179,34 @@ def router_for_clips(manager):
             clip_id, "REJECTED"
         ):
             return JSONResponse(status_code=409, content={"detail": "Clipe indisponível"})
-        return {"clip": public(manager.repo.get(clip_id))}
+        record(clip_id, "REJECTED")
+        return {"clip": with_automation([manager.repo.get(clip_id)])[0]}
+
+    @router.post("/api/v1/clips/{clip_id}/review")
+    async def review(clip_id: str, body: ReviewInput):
+        if not re.fullmatch(r"[0-9a-f]{32}", clip_id):
+            return JSONResponse(status_code=404, content={"detail": "Clipe indisponível"})
+        if learning is None:
+            return JSONResponse(
+                status_code=409, content={"detail": "Memória do bot indisponível"}
+            )
+        if not manager.repo.approval(clip_id, body.decision):
+            return JSONResponse(status_code=409, content={"detail": "Clipe indisponível"})
+        try:
+            learning.record_review(
+                clip_id,
+                body.decision,
+                rating=body.rating,
+                categories=body.categories,
+                notes=body.notes,
+                missed_rally_offset=body.missed_rally_offset,
+            )
+        except LearningError as error:
+            return JSONResponse(
+                status_code=422,
+                content={"detail": error.message or "Avaliação inválida"},
+            )
+        return {"clip": with_automation([manager.repo.get(clip_id)])[0]}
 
     @router.get("/api/v1/clips/{clip_id}/media")
     async def media(clip_id: str, request: Request, download: bool = False):

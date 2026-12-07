@@ -563,7 +563,7 @@ def test_migration_version_and_no_future_tables(tmp_path):
     path = initialize_database(tmp_path)
     initialize_database(tmp_path)
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 16
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert tables == {
             "monitor_config",
@@ -593,6 +593,11 @@ def test_migration_version_and_no_future_tables(tmp_path):
             "score_automation_cursor",
             "score_automation_candidates",
             "score_automation_events",
+            "learning_examples",
+            "learning_example_revisions",
+            "learning_models",
+            "learning_state",
+            "rally_annotations",
         }
 
 
@@ -719,7 +724,7 @@ def test_migration_preserves_existing_unrelated_data(tmp_path):
     initialize_database(tmp_path)
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT value FROM existing").fetchone() == ("preserved",)
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 16
 
 
 def test_restart_reactivates_existing_stream_without_new_history(tmp_path):
