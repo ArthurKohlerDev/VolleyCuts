@@ -121,5 +121,5 @@ Resultados reais:
 
 ## Situação
 
-Pendente de commit e PR em rascunho. Sem merge, homologação real ou integração. A
+Commit `87ae43f` e **PR #17 em rascunho**. Sem merge, homologação real ou integração. A
 próxima missão não deve começar automaticamente.
